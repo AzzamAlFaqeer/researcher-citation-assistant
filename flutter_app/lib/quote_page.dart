@@ -43,7 +43,7 @@ class QuotePage extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               children: [
                 Row(
                   children: [
@@ -53,15 +53,15 @@ class QuotePage extends StatelessWidget {
                       onPressed: () => Navigator.of(context).maybePop(),
                       color: t.ink,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Text(s.quote, style: theme.textTheme.titleLarge),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Reveal(
                   child: Panel(
                     accentStart: true,
-                    padding: const EdgeInsets.fromLTRB(28, 26, 28, 24),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -79,8 +79,10 @@ class QuotePage extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        Row(
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
                           children: [
                             Pill(
                               text: cite,
@@ -88,15 +90,13 @@ class QuotePage extends StatelessWidget {
                               foreground: t.gold,
                               icon: IdIcon.page,
                             ),
-                            if (quote.fromOcr) ...[
-                              const SizedBox(width: 8),
+                            if (quote.fromOcr)
                               Pill(
                                 text: s.ocrTag,
                                 background: t.machineSoft,
                                 foreground: t.machine,
                                 icon: IdIcon.scan,
                               ),
-                            ],
                           ],
                         ),
                       ],
@@ -110,11 +110,11 @@ class QuotePage extends StatelessWidget {
                     child: Panel(
                       color: t.machineSoft,
                       borderColor: t.machineSoft,
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
                           IdIconView(IdIcon.scan, color: t.machine),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               s.ocrNote,
@@ -126,7 +126,7 @@ class QuotePage extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Reveal(
                   index: 2,
                   child: Wrap(

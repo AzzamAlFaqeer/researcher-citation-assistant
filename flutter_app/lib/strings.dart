@@ -49,11 +49,13 @@ class Strings {
     'نص مقروء بالتعرف الضوئي. راجع صورة الصفحة قبل الاستشهاد.',
     'Text read by OCR. Check the page image before citing.',
   );
+
   /// Isolates keep the file name and the paragraph range (for example 1-2)
   /// from being reordered by the bidirectional algorithm in Arabic text.
   String citation(String file, int page, String para) => _p(
-      '\u2068$file\u2069 — صفحة $page، فقرة \u2066$para\u2069',
-      '$file — p. $page, para. $para');
+    '\u2068$file\u2069 — صفحة $page، فقرة \u2066$para\u2069',
+    '$file — p. $page, para. $para',
+  );
   String get heroTitle =>
       _p('من كتابك إلى اقتباس موثّق', 'From your book to a verified quote');
   String get heroBody => _p(

@@ -216,7 +216,9 @@ class _HomePageState extends State<HomePage> {
                 ? Row(
                     children: [
                       Container(
-                        width: 340,
+                        width: IdMetrics.sidebarWidth(
+                          MediaQuery.sizeOf(context).width,
+                        ),
                         decoration: BoxDecoration(
                           color: t.panel,
                           border: BorderDirectional(
@@ -251,7 +253,7 @@ class _HomePageState extends State<HomePage> {
                 s.appTitle,
                 style: theme.textTheme.titleLarge?.copyWith(height: 1.15),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(s.tagline, style: theme.textTheme.bodySmall),
             ],
           ),
@@ -280,8 +282,8 @@ class _HomePageState extends State<HomePage> {
           child: OutlinedButton(
             onPressed: widget.settings.toggleLanguage,
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              minimumSize: const Size(0, IdMetrics.touchTarget),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
             ),
             child: Text(
               s.otherLanguage,
@@ -295,12 +297,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _sidebar(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(24),
       children: [
         _brand(context),
-        const SizedBox(height: 26),
+        const SizedBox(height: 24),
         _library(context),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _toggles(context),
@@ -346,7 +348,7 @@ class _HomePageState extends State<HomePage> {
           curve: IdMetrics.curve,
           child: _uploading
               ? Padding(
-                  padding: const EdgeInsets.only(top: 14),
+                  padding: const EdgeInsets.only(top: 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -379,7 +381,7 @@ class _HomePageState extends State<HomePage> {
           ),
         if (_engine.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 8),
             child: Text(s.engine(_engine), style: theme.textTheme.bodySmall),
           ),
       ],
@@ -423,15 +425,23 @@ class _HomePageState extends State<HomePage> {
     final theme = Theme.of(context);
     final children = <Widget>[
       if (!wide) ...[
-        Row(
-          children: [
-            Expanded(child: _brand(context)),
-            _toggles(context),
-          ],
-        ),
-        const SizedBox(height: 20),
+        if (MediaQuery.sizeOf(context).width < IdMetrics.narrowHeaderWidth) ...[
+          _brand(context),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _toggles(context),
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(child: _brand(context)),
+              _toggles(context),
+            ],
+          ),
+        const SizedBox(height: 16),
         Panel(child: _library(context)),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
       ],
       if (wide &&
           !(_documents.isEmpty &&
@@ -441,10 +451,10 @@ class _HomePageState extends State<HomePage> {
         Text(s.readyTitle, style: theme.textTheme.headlineMedium),
         const SizedBox(height: 4),
         Text(s.readyBody, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
       ],
       _searchBox(context),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       if (_documents.isEmpty && _result == null && _error == null && !_busy)
         Reveal(child: _hero(context)),
       if (_error != null)
@@ -460,8 +470,8 @@ class _HomePageState extends State<HomePage> {
         child: ListView(
           scrollCacheExtent: const ScrollCacheExtent.pixels(6000),
           padding: EdgeInsets.symmetric(
-            horizontal: wide ? 40 : 18,
-            vertical: wide ? 36 : 18,
+            horizontal: IdMetrics.pagePadding(MediaQuery.sizeOf(context).width),
+            vertical: wide ? 36 : 16,
           ),
           children: children,
         ),
@@ -502,13 +512,13 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+      padding: const EdgeInsets.only(bottom: 24),
       child: Panel(
-        padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
         child: Column(
           children: [
             const PagesIllustration(size: 150),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Text(
               s.heroTitle,
               textAlign: TextAlign.center,
@@ -520,7 +530,7 @@ class _HomePageState extends State<HomePage> {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge,
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [step(1, s.step1), step(2, s.step2), step(3, s.step3)],
@@ -568,7 +578,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             if (r.explanation != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Reveal(
                 index: i++,
                 child: Panel(
@@ -592,7 +602,7 @@ class _HomePageState extends State<HomePage> {
                         s.ar ? r.explanationLabelAr : s.machineLabelEn,
                         style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Directionality(
                         textDirection: isRtlText(r.explanation!)
                             ? TextDirection.rtl
@@ -608,7 +618,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
             if (r.references.isNotEmpty) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Reveal(
                 index: i++,
                 child: Panel(
@@ -625,7 +635,7 @@ class _HomePageState extends State<HomePage> {
                               copyText(context, s, r.references.join('\n')),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       for (final ref in r.references)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -646,7 +656,7 @@ class _HomePageState extends State<HomePage> {
             ],
             for (final notice in r.notices)
               Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   s.ar ? notice.ar : notice.en,
                   style: theme.textTheme.bodySmall,
@@ -684,13 +694,13 @@ class _DocTile extends StatelessWidget {
       child: Row(
         children: [
           IdIconView(IdIcon.page, size: 20, color: t.primary),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  doc.file,
+                  '\u2068${doc.file}\u2069',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -737,7 +747,7 @@ class _QuoteCard extends StatelessWidget {
     final rtl = isRtlText(quote.text);
     return Panel(
       accentStart: true,
-      padding: const EdgeInsets.fromLTRB(22, 16, 12, 12),
+      padding: const EdgeInsets.fromLTRB(24, 16, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -760,7 +770,7 @@ class _QuoteCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   s.citation(quote.file, quote.page, quote.paragraph),
@@ -792,7 +802,7 @@ class _QuoteCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: 10),
+            padding: const EdgeInsetsDirectional.only(end: 12),
             child: Directionality(
               textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
               child: SelectableText(
@@ -809,6 +819,12 @@ class _QuoteCard extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  IdMetrics.touchTarget,
+                  IdMetrics.touchTarget,
+                ),
+              ),
               onPressed: onOpen,
               icon: IdIconView(IdIcon.page, size: 16, color: t.primary),
               label: Text(
@@ -833,7 +849,7 @@ class _ErrorCard extends StatelessWidget {
     final t = IdTokens.of(context);
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Panel(
         color: t.dangerSoft,
         borderColor: t.danger.withValues(alpha: 0.3),
@@ -841,7 +857,7 @@ class _ErrorCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.only(top: 4),
               child: IdIconView(IdIcon.warning, color: t.danger),
             ),
             const SizedBox(width: 12),
@@ -859,7 +875,7 @@ class _ErrorCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     for (var i = 0; i < error.suggestionsAr.length; i++)
                       Padding(
-                        padding: const EdgeInsets.only(top: 3),
+                        padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           '${i + 1}. ${error.suggestionsAr[i]}',
                           style: theme.textTheme.bodyMedium,
@@ -905,11 +921,11 @@ class _Skeleton extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       bar(120),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       bar(double.infinity),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       bar(double.infinity),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       bar(180),
                     ],
                   ),
