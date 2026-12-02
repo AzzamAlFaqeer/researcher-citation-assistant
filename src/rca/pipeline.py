@@ -64,7 +64,7 @@ class Assistant:
     """Minimal-choice API: add_document() then ask(). Sane defaults only."""
 
     def __init__(self, embedder=None, allow_ocr=True, ocr_lang="auto", prefer_ml=True,
-                 reranker=None, rerank_candidates=20):
+                 reranker=None, rerank_candidates=20, rerank_ratio=1.5):
         self.notices = []
         if embedder is None:
             embedder, notice = make_embedder(prefer_ml=prefer_ml)
@@ -73,6 +73,7 @@ class Assistant:
         self.embedder = embedder
         self.reranker = reranker  # optional semantic re-ranker (e.g. STEmbedder)
         self.rerank_candidates = rerank_candidates
+        self.rerank_ratio = rerank_ratio  # BM25 lead below this ratio triggers rerank
         if getattr(embedder, "sparse", False):
             self.index = LexicalIndex(embedder)
         else:
@@ -81,19 +82,42 @@ class Assistant:
         self.ocr_lang = ocr_lang
         self.references = {}  # file name -> APA string
 
+    def _lexical_uncertain(self, results):
+        """True when the BM25 leader is not clearly ahead of the runner-up.
+
+        Round 6 measured why this gate exists: e5 reranking every question
+        dropped verbatim-keyword top1 from 1.0 to 0.271 (pure semantic sort)
+        and 0.604 (RRF blend). When the lexical leader is confident, keep it;
+        when the leaders are close (typical for paraphrase questions), the
+        semantic vote decides.
+        """
+        if len(results) < 2:
+            return False
+        return results[0][1] < self.rerank_ratio * results[1][1]
+
     def _rerank(self, question, results):
-        """Re-order lexical candidates with the semantic model.
+        """Blend lexical and semantic candidate ranks (reciprocal rank fusion).
 
         The BM25/whole-word gate already ran inside index.search, so junk
-        rejection survives; the reranker only re-sorts real candidates.
+        rejection survives. Pure semantic re-sort was tried first and dropped
+        verbatim-keyword questions from top1 1.0 to 0.271 (round 6): e5
+        spreads near-identical semantic scores across lexically very different
+        pages. RRF keeps both signals: a candidate must rank well in SOME list
+        to win, and ranking well in both is better.
         """
         import numpy as np
 
         q = self.reranker.embed_query([question])[0]
         docs = self.reranker.embed_documents([chunk.text for chunk, _s in results])
-        scores = docs @ q
-        order = np.argsort(-scores)
-        return [(results[int(i)][0], float(scores[i])) for i in order]
+        sem = docs @ q
+        k = 60.0
+        rrf = np.zeros(len(results))
+        for rank, i in enumerate(np.argsort(-sem)):
+            rrf[int(i)] += 1.0 / (k + rank + 1)
+        for rank in range(len(results)):  # results arrive BM25-sorted
+            rrf[rank] += 1.0 / (k + rank + 1)
+        order = np.argsort(-rrf)
+        return [(results[int(i)][0], float(rrf[i])) for i in order]
 
     def add_document(self, path):
         pages, metadata = extract_pages(path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang)
@@ -119,8 +143,10 @@ class Assistant:
         )
         if not results:
             raise NoRelevantPassagesError(question)
-        if self.reranker:
+        if self.reranker and self._lexical_uncertain(results):
             results = self._rerank(question, results)[:top_k]
+        else:
+            results = results[:top_k]
         quotes = [
             Quote(
                 text=chunk.text,
