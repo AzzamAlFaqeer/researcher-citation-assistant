@@ -242,18 +242,51 @@ def cmd_make_corpus(args):
     manifest.append({"name": "arabic_synthetic", "lang": "ar", "pages": n})
     print(f"arabic_synthetic: {n} pages -> {pdf.name}")
 
+    _make_scans(out_dir, manifest)
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print("manifest written:", out_dir / "manifest.json")
+
+
+def make_shaped_arabic_pdf(pages_text, out_pdf):
+    """Render Arabic pages as PROPERLY SHAPED text (visual quality only).
+
+    Used as the scan source: insert_text leaves Arabic unshaped and reversed,
+    which tesseract cannot read. insert_htmlbox shapes correctly; its text
+    layer does not round-trip, but a scan only needs pixels.
+    """
+    doc = pymupdf.open()
+    arch = pymupdf.Archive(str(FONT_PATH.parent))
+    style = ("<style>@font-face {font-family: amiri; src: url(%s);}</style>"
+             % FONT_PATH.name)
+    for text in pages_text:
+        page = doc.new_page()
+        body = "".join(
+            '<div dir="rtl" style="font-family:amiri; font-size:11px; '
+            'line-height:1.5">%s</div>' % line.replace("&", "&amp;").replace("<", "&lt;")
+            for line in text.split(chr(10)) if line.strip())
+        spare = page.insert_htmlbox(
+            pymupdf.Rect(40, 40, 555, 800), style + body, archive=arch)
+        if spare[1] < 1.0:
+            print(f"warning: shaped arabic page scaled to {spare[1]:.2f}")
+    doc.save(str(out_pdf), deflate=True)
+    doc.close()
+
+
+def _make_scans(out_dir, manifest):
     # noisy scans: 30 pages of the first English book + 12 Arabic pages
     en_pdf = out_dir / "pride_and_prejudice.pdf"
     make_noisy_scan(en_pdf, out_dir / "scan_en_noisy.pdf", range(10, 40))
     ar_pdf = out_dir / "arabic_synthetic.pdf"
-    make_noisy_scan(ar_pdf, out_dir / "scan_ar_noisy.pdf", range(5, 17))
+    ar_pages = json.loads((out_dir / "arabic_synthetic.pages.json")
+                          .read_text(encoding="utf-8"))["pages"]
+    shaped_src = out_dir / "_scan_ar_src.pdf"
+    make_shaped_arabic_pdf(ar_pages[5:17], shaped_src)
+    make_noisy_scan(shaped_src, out_dir / "scan_ar_noisy.pdf", range(12))
+    shaped_src.unlink()
     manifest.append({"name": "scan_en_noisy", "lang": "en", "pages": 30, "scan": True,
                      "source": "pride_and_prejudice", "first_page": 11})
     manifest.append({"name": "scan_ar_noisy", "lang": "ar", "pages": 12, "scan": True,
                      "source": "arabic_synthetic", "first_page": 6})
-
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print("manifest written:", out_dir / "manifest.json")
 
 
 # ------------------------------------------------------------- benchmark ----
