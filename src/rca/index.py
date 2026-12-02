@@ -154,7 +154,8 @@ class VectorIndex:
         chunks = list(chunks)
         if not chunks:
             return
-        embs = self.embedder.embed([c.text for c in chunks])
+        encode = getattr(self.embedder, "embed_documents", self.embedder.embed)
+        embs = encode([c.text for c in chunks])
         self.chunks.extend(chunks)
         self.matrix = embs if self.matrix is None else np.vstack([self.matrix, embs])
 
@@ -162,7 +163,8 @@ class VectorIndex:
         """Return [(chunk, score), ...], best first, only scores > min_score."""
         if self.matrix is None or not self.chunks:
             return []
-        q = self.embedder.embed([query])[0]
+        encode = getattr(self.embedder, "embed_query", self.embedder.embed)
+        q = encode([query])[0]
         scores = self.matrix @ q
         order = np.argsort(-scores)[:top_k]
         return [

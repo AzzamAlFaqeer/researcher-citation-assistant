@@ -63,13 +63,16 @@ class Answer:
 class Assistant:
     """Minimal-choice API: add_document() then ask(). Sane defaults only."""
 
-    def __init__(self, embedder=None, allow_ocr=True, ocr_lang="ara+eng", prefer_ml=True):
+    def __init__(self, embedder=None, allow_ocr=True, ocr_lang="auto", prefer_ml=True,
+                 reranker=None, rerank_candidates=20):
         self.notices = []
         if embedder is None:
             embedder, notice = make_embedder(prefer_ml=prefer_ml)
             if notice:
                 self.notices.append(notice)
         self.embedder = embedder
+        self.reranker = reranker  # optional semantic re-ranker (e.g. STEmbedder)
+        self.rerank_candidates = rerank_candidates
         if getattr(embedder, "sparse", False):
             self.index = LexicalIndex(embedder)
         else:
@@ -77,6 +80,20 @@ class Assistant:
         self.allow_ocr = allow_ocr
         self.ocr_lang = ocr_lang
         self.references = {}  # file name -> APA string
+
+    def _rerank(self, question, results):
+        """Re-order lexical candidates with the semantic model.
+
+        The BM25/whole-word gate already ran inside index.search, so junk
+        rejection survives; the reranker only re-sorts real candidates.
+        """
+        import numpy as np
+
+        q = self.reranker.embed_query([question])[0]
+        docs = self.reranker.embed_documents([chunk.text for chunk, _s in results])
+        scores = docs @ q
+        order = np.argsort(-scores)
+        return [(results[int(i)][0], float(scores[i])) for i in order]
 
     def add_document(self, path):
         pages, metadata = extract_pages(path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang)
@@ -89,13 +106,21 @@ class Assistant:
             self.notices.append(tuple(s.format(n=ocr_pages) for s in NOTICE_OCR_USED))
         return IngestReport(file=name, pages=len(pages), ocr_pages=ocr_pages, chunks=len(chunks))
 
-    def ask(self, question, top_k=5, min_score=0.05):
+    def ask(self, question, top_k=5, min_score=None):
         question = (question or "").strip()
         if not question:
             raise EmptyQueryError()
-        results = self.index.search(question, top_k=top_k, min_score=min_score)
+        if min_score is None:
+            min_score = getattr(self.embedder, "default_min_score", 0.0) or 0.0
+        results = self.index.search(
+            question,
+            top_k=self.rerank_candidates if self.reranker else top_k,
+            min_score=min_score,
+        )
         if not results:
             raise NoRelevantPassagesError(question)
+        if self.reranker:
+            results = self._rerank(question, results)[:top_k]
         quotes = [
             Quote(
                 text=chunk.text,

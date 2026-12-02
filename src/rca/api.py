@@ -33,6 +33,19 @@ from .pipeline import Assistant
 DATA_DIR = Path(os.environ.get("RCA_DATA_DIR", "rca_data"))
 PREFER_ML = os.environ.get("RCA_PREFER_ML", "1") != "0"
 ALLOW_OCR = os.environ.get("RCA_OCR", "1") != "0"
+RERANK = os.environ.get("RCA_RERANK", "0") == "1"
+
+
+def _lazy_reranker():
+    """Semantic reranker for hybrid mode: loaded only when RCA_RERANK=1.
+
+    The lexical BM25 gate still runs first, so junk rejection is unchanged;
+    the reranker only re-sorts real candidates with the e5 model.
+    """
+    if not RERANK:
+        return None
+    from .embeddings import STEmbedder
+    return STEmbedder()
 
 UPLOADS = DATA_DIR / "uploads"
 INDEX_PKL = DATA_DIR / "index.pkl"
@@ -61,7 +74,10 @@ class Library:
         self.uploads = self.data_dir / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
-        self.assistant = Assistant(prefer_ml=prefer_ml, allow_ocr=allow_ocr)
+        self.reranker = _lazy_reranker()
+        self.assistant = Assistant(
+            prefer_ml=prefer_ml, allow_ocr=allow_ocr, reranker=self.reranker
+        )
         self.meta = {"documents": []}  # [{file, pages, chunks, ocr_pages}]
         self._load()
 
@@ -93,7 +109,9 @@ class Library:
     def _rebuild(self):
         """Re-index every stored upload (used after delete or engine change)."""
         prefer = self.assistant.embedder  # keep the same engine
-        self.assistant = Assistant(embedder=prefer, allow_ocr=self.assistant.allow_ocr)
+        self.assistant = Assistant(
+            embedder=prefer, allow_ocr=self.assistant.allow_ocr, reranker=self.reranker
+        )
         docs = []
         for pdf in sorted(self.uploads.glob("*.pdf")):
             report = self.assistant.add_document(pdf)
@@ -149,7 +167,12 @@ def create_app(library=None):
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "engine": lib.engine, "documents": len(lib.documents())}
+        return {
+            "status": "ok",
+            "engine": lib.engine,
+            "reranker": getattr(lib.reranker, "name", None) if lib.reranker else None,
+            "documents": len(lib.documents()),
+        }
 
     @app.get("/documents")
     def documents():

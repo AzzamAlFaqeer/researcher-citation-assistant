@@ -20,18 +20,65 @@ def available():
     return True
 
 
-def pixmap_to_text(pix, lang="ara+eng"):
+def _image(pix):
+    import io
+
+    from PIL import Image
+
+    return Image.open(io.BytesIO(pix.tobytes("png")))
+
+
+def _score(img, lang):
+    """Mean word confidence of one OCR pass, 0 when nothing was read."""
+    import pytesseract
+
+    try:
+        data = pytesseract.image_to_data(
+            img, lang=lang, output_type=pytesseract.Output.DICT)
+    except Exception:
+        return 0.0
+    confs = [float(c) for c, t in zip(data["conf"], data["text"])
+             if t.strip() and float(c) >= 0]
+    if not confs:
+        return 0.0
+    # reward both confidence and amount of text read
+    return (sum(confs) / len(confs)) * min(1.0, len(confs) / 30)
+
+
+def pick_language(pix):
+    """Choose the installed OCR language that reads this page best.
+
+    Forcing "ara+eng" on an English page makes the Arabic model win and
+    return garbage (found in the round-3 scan benchmark), so the language is
+    chosen per document by scoring each installed candidate on its first
+    scanned page. Falls back to Tesseract's default when nothing is
+    installed beyond it.
+    """
+    import pytesseract
+
+    try:
+        installed = [l for l in pytesseract.get_languages() if l != "osd"]
+    except Exception:
+        return None
+    if len(installed) <= 1:
+        return installed[0] if installed else None
+    img = _image(pix)
+    scored = [(_score(img, lang), lang) for lang in installed[:4]]
+    best = max(scored)
+    return best[1] if best[0] > 0 else installed[0]
+
+
+def pixmap_to_text(pix, lang="auto"):
     """OCR one rendered PDF page (a fitz.Pixmap). Returns '' on failure.
 
     Falls back to Tesseract's default language if the requested language
     data (e.g. Arabic) is not installed.
     """
-    import io
-
-    from PIL import Image
     import pytesseract
 
-    img = Image.open(io.BytesIO(pix.tobytes("png")))
+    img = _image(pix)
+    if lang == "auto":
+        lang = pick_language(pix)
     for attempt in (lang, None):
         try:
             kwargs = {"lang": attempt} if attempt else {}

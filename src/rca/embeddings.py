@@ -37,6 +37,7 @@ class KeywordEmbedder:
 
     name = "keyword-v3"
     sparse = True
+    default_min_score = 0.0  # BM25: junk scores exactly 0 after the word-match gate
 
     def __init__(self, dim=8192):
         self.dim = dim
@@ -100,6 +101,7 @@ class KeywordEmbedder:
 
 class STEmbedder:
     name = "sentence-transformers"
+    default_min_score = 0.80  # e5 cosine similarities are compressed high
 
     def __init__(self, model_name="intfloat/multilingual-e5-small"):
         from sentence_transformers import SentenceTransformer  # lazy, optional
@@ -107,9 +109,19 @@ class STEmbedder:
         self.model_name = model_name
         self.model = SentenceTransformer(model_name)
 
-    def embed(self, texts):
+    def _encode(self, texts):
         vec = self.model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
         return np.asarray(vec, dtype=np.float32)
+
+    def embed(self, texts):
+        return self._encode(texts)
+
+    def embed_documents(self, texts):
+        # e5 models are trained with asymmetric prefixes
+        return self._encode(["passage: " + t for t in texts])
+
+    def embed_query(self, texts):
+        return self._encode(["query: " + t for t in texts])
 
 
 def make_embedder(prefer_ml=True, model_name="intfloat/multilingual-e5-small"):

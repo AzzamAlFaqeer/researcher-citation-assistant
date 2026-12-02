@@ -32,7 +32,7 @@ def _paragraphs_from_page(page):
     return paragraphs
 
 
-def extract_pages(path, allow_ocr=True, ocr_lang="ara+eng"):
+def extract_pages(path, allow_ocr=True, ocr_lang="auto"):
     """Return (pages, metadata) for a PDF, or raise a polite RCAError."""
     pdf_path = Path(path)
     if pdf_path.suffix.lower() != ".pdf":
@@ -46,11 +46,16 @@ def extract_pages(path, allow_ocr=True, ocr_lang="ara+eng"):
             raise EncryptedPDFError(pdf_path.name)
         metadata = dict(doc.metadata or {})
         pages = []
+        chosen_lang = None
         for i, page in enumerate(doc):
             paragraphs = _paragraphs_from_page(page)
             method = "text"
             if not paragraphs and allow_ocr and ocr.available():
-                text = ocr.pixmap_to_text(page.get_pixmap(dpi=200), lang=ocr_lang)
+                pix = page.get_pixmap(dpi=200)
+                if ocr_lang == "auto" and chosen_lang is None:
+                    chosen_lang = ocr.pick_language(pix) or "eng"
+                text = ocr.pixmap_to_text(
+                    pix, lang=chosen_lang if ocr_lang == "auto" else ocr_lang)
                 paragraphs = split_paragraphs(text)
                 if paragraphs:
                     method = "ocr"
