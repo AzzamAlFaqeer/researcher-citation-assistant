@@ -127,3 +127,13 @@ Natural Arabic questions (6, plain keyword mode, gold page vs returned pages):
 - 300: [384, 300, 391] hit top3 (not top1)
 - 380: [380, 382, 379] hit top1
 Result: top1 3/6, top3 5/6. Only 6 questions, so this is a smoke check, not a benchmark. Misses are paraphrase-style questions with few exact words in common with the OCR text, where semantic mode (opt-in) is the intended tool.
+
+## Round 13: semantic reranker (e5-small, gated hybrid) on the real scan
+
+Same 6 natural Arabic questions, same corrected 421-page index.
+- keyword only: top1 3/6, top3 5/6
+- gated hybrid (rerank_ratio 1.5, the shipped opt-in setting): top1 4/6, top3 6/6
+- always rerank (rerank_ratio 100): top1 4/6, top3 6/6
+Page 91 moved from a miss to rank 2 and page 300 from rank 2 to rank 1. Page 120 and 380 kept rank 1/1; nothing got worse at top1.
+Caveats: 6 questions is too few to prove a gain. Cost: about 1.5GB RAM peak and several seconds per question on this 2GB box (two processes at once got OOM-killed).
+Decision: keep semantic opt-in (RCA_RERANK=1). Not default: gain unproven at n=6, RAM cost excludes small phones/servers, and Round 6 showed ungated reranking hurts verbatim queries.
