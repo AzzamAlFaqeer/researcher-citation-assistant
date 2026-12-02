@@ -124,3 +124,31 @@ def test_ask_returns_no_duplicate_quotes(client):
     assert res.status_code == 200
     texts = [" ".join(q["text"].split()) for q in res.json()["quotes"]]
     assert len(texts) == len(set(texts)), f"duplicate quotes: {texts}"
+
+
+def test_unrelated_tail_dropped_when_top_hit_dominates(client):
+    # The sleep question must not return climate/nutrition passages:
+    # when the leader is far ahead, the weak tail is cut.
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/ask", json={"question": "How does sleep affect memory consolidation?"})
+    assert res.status_code == 200
+    quotes = res.json()["quotes"]
+    assert quotes, "expected at least the top quote"
+    for q in quotes:
+        assert "sleep" in q["text"].lower() or "memory" in q["text"].lower(), \
+            f"unrelated passage survived: {q['text'][:80]}"
+
+
+def test_gradual_score_decay_keeps_tail():
+    # Near-tie pages are legitimate: no sharp gap, nothing is cut.
+    from rca.pipeline import Assistant
+    chunk = lambda t: type("C", (), {"file": "f", "page": 1, "text": t,
+                                     "para_start": 1, "para_end": 1, "method": "text"})()
+    results = [(chunk(f"t{i}"), s) for i, s in enumerate([10.0, 9.0, 8.0, 7.0])]
+    kept = Assistant._gap_cut(results, 0.5)
+    assert len(kept) == 4
+    # sharp gap after the leader: cut there
+    results = [(chunk(f"t{i}"), s) for i, s in enumerate([10.0, 4.0, 3.9])]
+    kept = Assistant._gap_cut(results, 0.5)
+    assert len(kept) == 1
