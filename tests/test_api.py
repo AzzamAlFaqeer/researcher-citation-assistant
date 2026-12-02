@@ -71,7 +71,10 @@ def test_polite_error_on_unrelated_question(client):
     c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
     res = c.post("/ask", json={"question": "zzqqxx vvwwuu"})
     assert res.status_code == 422
-    assert "حلول مقترحة" in res.json()["detail"]["ar"]
+    detail = res.json()["detail"]
+    # suggestions travel in their own list so clients can render them once
+    assert "حلول مقترحة" not in detail["ar"]
+    assert detail["suggestions_ar"]
 
 
 def test_polite_error_on_bad_upload(client):
@@ -96,3 +99,28 @@ def test_library_survives_restart(client):
     assert len(lib2.documents()) == 1
     answer = lib2.ask("sleep and memory")
     assert answer.quotes[0].page == 1
+
+
+def test_error_payload_has_no_duplicate_suggestions(client):
+    # Regression: the UI renders detail plus the suggestions list, so the
+    # payload's ar/en fields must not already embed the suggestions.
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/ask", json={"question": "زقزق كلمات بلا أي معنى مفهرس"})
+    assert res.status_code == 422
+    detail = res.json()["detail"]
+    assert detail["suggestions_ar"], "expected suggestions list"
+    for s in detail["suggestions_ar"]:
+        assert s not in detail["ar"], "suggestion text duplicated inside detail"
+    assert "حلول مقترحة" not in detail["ar"]
+    assert "Suggested fixes" not in detail["en"]
+
+
+def test_ask_returns_no_duplicate_quotes(client):
+    # Regression: identical passages must not repeat in one answer.
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/ask", json={"question": "How does sleep affect memory consolidation?"})
+    assert res.status_code == 200
+    texts = [" ".join(q["text"].split()) for q in res.json()["quotes"]]
+    assert len(texts) == len(set(texts)), f"duplicate quotes: {texts}"
