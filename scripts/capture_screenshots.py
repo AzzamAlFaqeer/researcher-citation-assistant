@@ -60,21 +60,32 @@ async def host_text(page):
     )
 
 
-async def button(page, name, timeout=60):
+async def button(page, name, timeout=60, scroll=False):
     """Return a button locator once the semantics tree exposes it.
 
     Flutter web builds its accessibility tree lazily and can lag behind the
     canvas, so poll and re-nudge the placeholder instead of failing at once.
+    With scroll=True, also wheel-scroll the page down in steps: on a phone
+    layout the button can start below the fold, and offscreen list items have
+    no semantics node until they are scrolled near the viewport.
     """
     loc = page.get_by_role("button", name=name).first
     end = time.time() + timeout
+    tries = 0
     while time.time() < end:
         if await loc.count():
+            if scroll and tries >= 2:
+                await page.mouse.wheel(0, -20000)  # back to the top
             return loc
         await page.evaluate(
             "() => { const el = document.querySelector("
             "'flt-semantics-placeholder'); if (el) el.click(); }"
         )
+        if scroll and tries >= 2:
+            size = page.viewport_size or {"width": 800, "height": 600}
+            await page.mouse.move(size["width"] / 2, size["height"] / 2)
+            await page.mouse.wheel(0, size["height"] * 0.6)
+        tries += 1
         await page.wait_for_timeout(1000)
     raise TimeoutError(f"button not found: {name}")
 
@@ -104,14 +115,14 @@ async def capture(web_url, out):
 
         async with page.expect_file_chooser(timeout=20000) as fc_info:
             await (await button(page, "رفع PDF")).click()
-        await (await fc_info.value).set_files(str(out / ".sample.pdf"))
+        await (await fc_info.value).set_files(str(out / "sample.pdf"))
         await button(page, "حذف المستند")
         await page.screenshot(path=str(out / "02-uploaded.png"))
 
         box = page.get_by_role("textbox", name="موضوع بحثك أو سؤالك")
         await box.fill(Q_EN)
         await (await button(page, "ابحث")).click()
-        await button(page, "فتح الاقتباس")
+        await button(page, "فتح الاقتباس", scroll=True)
         await page.wait_for_timeout(1500)
         await page.screenshot(path=str(out / "03-results-en.png"))
         await page.get_by_role("button", name="نسخ المراجع").scroll_into_view_if_needed()
@@ -122,7 +133,7 @@ async def capture(web_url, out):
         await (await button(page, "ابحث")).click()
         await page.wait_for_timeout(1000)
         await button(page, "ابحث")
-        await button(page, "فتح الاقتباس")
+        await button(page, "فتح الاقتباس", scroll=True)
         await page.evaluate("() => window.scrollTo(0,0)")
         await page.wait_for_timeout(800)
         await page.screenshot(path=str(out / "05-results-ar.png"))
@@ -145,7 +156,7 @@ async def capture(web_url, out):
         box = page.get_by_role("textbox", name="موضوع بحثك أو سؤالك")
         await box.fill(Q_EN)
         await (await button(page, "ابحث")).click()
-        await button(page, "فتح الاقتباس")
+        await button(page, "فتح الاقتباس", scroll=True)
         await page.wait_for_timeout(1500)
         await (await button(page, "الوضع الداكن")).click()
         await page.wait_for_timeout(1200)
@@ -171,7 +182,8 @@ async def capture(web_url, out):
         await phone.wait_for_timeout(2000)
         await phone.get_by_role("textbox", name="موضوع بحثك أو سؤالك").fill(Q_EN)
         await (await button(phone, "ابحث")).click()
-        await button(phone, "فتح الاقتباس")
+        await button(phone, "فتح الاقتباس", scroll=True)
+        await phone.mouse.wheel(0, -10000)
         await phone.wait_for_timeout(1500)
         await phone.screenshot(path=str(out / "10-phone-results.png"))
         await browser.close()
@@ -187,7 +199,7 @@ def main():
     if not (Path(args.web_dir) / "index.html").exists():
         sys.exit(f"web build not found at {args.web_dir}; run flutter build web first")
 
-    create_sample_pdf(out / ".sample.pdf")
+    create_sample_pdf(out / "sample.pdf")
 
     # The web build calls the API at http://localhost:8000 by default.
     api_port, web_port = 8000, free_port()
@@ -219,7 +231,7 @@ def main():
         api.terminate()
         web.terminate()
         shutil.rmtree(data_dir, ignore_errors=True)
-        (out / ".sample.pdf").unlink(missing_ok=True)
+        (out / "sample.pdf").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
