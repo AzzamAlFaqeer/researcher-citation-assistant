@@ -1,29 +1,68 @@
 # مساعد توثيق الباحث / Researcher Citation Assistant
 
-تطبيق Flutter (جوال وويب من نفس الكود) + خادم Python للبحث الذكي. ترفع كتاباً أو بحثاً (PDF عربي أو إنجليزي أو لغات أخرى، نصي أو ممسوح ضوئياً)، تكتب موضوع بحثك أو سؤالك، ويُرجع لك:
+## ما هذا؟ / What is it?
 
-A Flutter app (mobile + web, one codebase) backed by a Python search engine. Upload a book or paper (PDF, Arabic/English/other, text or scanned), type your research topic or question, and get:
+تطبيق للباحثين: ترفع كتاباً أو بحثاً (PDF بأي لغة، نصي أو ممسوح ضوئياً)، تكتب موضوعك أو سؤالك، ويُرجع لك:
 
-- **اقتباسات حرفية** من المستند، كل اقتباس مع اسم الملف ورقم الصفحة ورقم الفقرة.
-- **مرجعاً بصيغة APA** مبنياً من بيانات الملف الوصفية (مع بدائل عند غيابها).
-- **شرحاً آلياً** موسوماً بوضوح بأنه ليس نصاً من المرجع.
+An app for researchers: upload a book or paper (PDF, any language, text or scanned), type your topic or question, and get:
 
-مصمم لطالب الماجستير والدكتوراه: لا ننقل بالمعنى دون توضيح، والشرح يظهر في قسم منفصل موسوم.
+- **اقتباسات حرفية** من المستند، كل اقتباس مع اسم الملف ورقم الصفحة ورقم الفقرة — **verbatim quotes**, each with file, page and paragraph.
+- **مرجعاً بصيغة APA** مبنياً من بيانات الملف الوصفية — an **APA reference** built from the PDF metadata (with fallbacks).
+- **شرحاً آلياً** موسوماً بوضوح بأنه ليس نصاً من المرجع — a **machine explanation**, clearly labeled as not part of the source.
 
-**verbatim quotes** with file, page and paragraph, an **APA reference**, and a **clearly marked machine explanation**. Built for graduate researchers: paraphrase is never mixed into quotes, and the explanation lives in its own labeled section.
+## لمن؟ / Who is it for?
+
+لطالب الماجستير والدكتوراه وكل من يكتب بحثاً موثقاً: لا ننقل بالمعنى داخل الاقتباسات أبداً، والشرح الآلي يظهر في قسم منفصل موسوم حتى لا يختلط بنص المرجع.
+
+Graduate students and anyone writing cited research. Quotes are never paraphrased, and the machine explanation lives in its own labeled section so it can never be mistaken for the source.
+
+## المزايا / Features
+
+- عربي RTL أولاً، مع دعم كامل للإنجليزية ولغات أخرى / Arabic-first RTL UI, full English and other-language support.
+- نصي وممسوح ضوئياً: OCR تلقائي (Tesseract) مع كشف لغة الصفحة تلقائياً / text and scanned PDFs: automatic OCR with per-book language detection.
+- إصلاح تلقائي للعربية المخزنة بترتيب بصري معكوس / automatic recovery of visual-order Arabic text.
+- تسامح مع أخطاء الماسح بحرف واحد / one-character OCR-error tolerance in search.
+- أخطاء مهذبة معتذرة مع حلول مقترحة بالعربية والإنجليزية / polite bilingual errors with suggested fixes.
+- يعمل محلياً بالكامل بدون إنترنت / runs fully offline; semantic mode is opt-in.
+
+## لقطات / Screenshots
+
+لقطات من نسخة الويب التجريبية مع بيانات عينة (ملف عينة اصطناعي مولّد محلياً) / Web demo with sample data (a locally generated synthetic sample PDF):
+
+| | |
+|---|---|
+| ![home](docs/screenshots/01-home.png) | ![uploaded](docs/screenshots/02-uploaded.png) |
+| ![results EN](docs/screenshots/03-results-en.png) | ![APA](docs/screenshots/04-apa-en.png) |
+| ![results AR](docs/screenshots/05-results-ar.png) | ![polite error](docs/screenshots/06-error-noresults.png) |
+
+توليد اللقطات آلياً / Regenerate with: `flutter build web --release --no-wasm-dry-run` then `python scripts/capture_screenshots.py`, or run the manual **Screenshots** GitHub Actions workflow and download the artifact.
 
 ## البنية / Architecture
 
 ```
 flutter_app/            التطبيق الرئيسي: Flutter، عربي RTL أولاً، جوال وويب من نفس الكود
-src/rca/                محرك البحث (Python): استخراج PDF، OCR، فهرسة، اقتباس، توثيق
+src/rca/                محرك البحث (Python): استخراج PDF، OCR، فهرسة BM25، اقتباس، توثيق
   api.py                خادم HTTP (FastAPI) يصل التطبيق به
-app.py                  واجهة Streamlit التجريبية (ثانوية، للعرض السريع على الويب)
+app.py                  واجهة Streamlit التجريبية (ثانوية، للعرض السريع)
 ```
 
 التطبيق يكلّم الخادم عبر HTTP؛ المحرك يبقى في Python لأن معالجة PDF العربي وOCR أقوى هناك.
 
-The app talks to the engine over HTTP; the engine stays in Python because Arabic PDF handling and OCR are strongest there.
+The app talks to the engine over HTTP; the engine stays in Python because Arabic PDF handling and OCR are strongest there. Retrieval is lexical BM25 with exact sparse features and a whole-word gate; an optional gated semantic reranker (`RCA_RERANK=1`) only fires when the lexical leader is not clearly ahead.
+
+## أرقام الأداء / Benchmark numbers
+
+المنهجية والجولات الكاملة في [BENCHMARKS.md](BENCHMARKS.md). أبرز الأرقام (كلها حرفية، بلا تقريب):
+
+Full methodology and all rounds in [BENCHMARKS.md](BENCHMARKS.md). Highlights (all literal, no rounding):
+
+- **6 كتب، 1343 صفحة** (إنجليزي وفرنسي وألماني وعربي)، 48 سؤالاً: **top1 = 1.0، top3 = 1.0**، رفض الأسئلة العشوائية 3/3، بناء الفهرس 5.9 ثانية، ذروة ذاكرة 240MB.
+- **ممسوح إنجليزي** (30 صفحة صاخبة): top1 8/8، top3 8/8. **ممسوح عربي** (12 صفحة): top1 6/8، top3 8/8 — والإخفاقات الباقية كلمات أفسدها OCR بأكثر من حرف.
+- **أسئلة مُعاد صياغتها** (بلا كلمات مشتركة): المعجمي top1 3/15 مقابل الدمج الدلالي 7/15 — لكن الدمج يكلف ~4.2 ثانية للسؤال و~1.5GB ذاكرة، لذلك هو اختياري ومُبوّب.
+
+- 6 books, 1343 pages (EN/FR/DE/AR), 48 questions: top1 1.0, top3 1.0, junk rejected 3/3, index build 5.9s, peak 240MB.
+- Noisy English scan (30 pages): top1 8/8. Noisy Arabic scan (12 pages): top1 6/8, top3 8/8; remaining misses are words corrupted by more than one character.
+- Paraphrase questions: lexical top1 3/15 vs gated hybrid 7/15, but hybrid costs ~4.2s/query and ~1.5GB RAM, so it is opt-in.
 
 ## التشغيل / Run
 
@@ -52,23 +91,13 @@ pip install -r requirements-app.txt && streamlit run app.py   # واجهة ال�
 
 ### البحث الدلالي الكامل / Full semantic search
 
-الوضع الافتراضي بدون إنترنت يعمل بمحرك معجمي (تطابق كلمات ومقاطع). لتفعيل البحث الدلالي بنموذج متعدد اللغات:
+الوضع الافتراضي بدون إنترنت يعمل بمحرك معجمي. لتفعيل البحث الدلالي بنموذج متعدد اللغات:
 
 ```bash
 pip install -r requirements-ml.txt   # sentence-transformers, model downloads on first use
 ```
 
-By default the app runs fully offline with a lexical engine (word and character n-gram matching). Install `requirements-ml.txt` to switch to a multilingual embedding model (`intfloat/multilingual-e5-small`) for real semantic search; the app picks it up automatically and tells you which engine is active.
-
-### تحمل أخطاء OCR / OCR-error tolerance
-
-المحرك المعجمي يتسامح تلقائياً مع خطأ حرف واحد في كلمة البحث (نموذج أخطاء الماسح الضوئي) بوزن مخفّض، ويرفض الأسئلة العشوائية كما هو. لا يحتاج أي إعداد.
-
-The lexical engine automatically tolerates one-character OCR errors in query words (down-weighted), while junk rejection stays exact. No configuration needed.
-
-### وضع الدمج / Hybrid mode (optional)
-
-`RCA_RERANK=1` re-sorts the lexical candidates with the multilingual model (needs `requirements-ml.txt`, about 1.4GB RAM). Off by default. `/health` reports the reranker.
+By default the app runs fully offline with the lexical engine. Install `requirements-ml.txt` to enable the multilingual embedding model (`intfloat/multilingual-e5-small`); `RCA_RERANK=1` turns on the gated hybrid reranker. `/health` reports what is active.
 
 ### المستندات الممسوحة ضوئياً / Scanned documents
 
@@ -77,38 +106,37 @@ The lexical engine automatically tolerates one-character OCR errors in query wor
 sudo apt install tesseract-ocr tesseract-ocr-ara
 ```
 
-When a page has no embedded text, it is rendered at 200 dpi and read with Tesseract (`ara+eng`). Quotes from OCR pages are flagged so you can check them against the page image.
+When a page has no embedded text, it is rendered at 200 dpi and read with Tesseract (language auto-detected). Quotes from OCR pages are flagged so you can check them against the page image.
 
 ## كيف يعمل / How it works
 
 1. **الاستخراج**: نص كل صفحة من كتل التخطيط (رقم الكتلة = رقم الفقرة)، وصفحات الصور تمر على OCR.
 2. **التقطيع**: فقرات الصفحة تُجمّع في مقاطع ~350 كلمة بتداخل 50 كلمة، وكل مقطع يحتفظ بملفه وصفحته ونطاق فقراته.
-3. **الفهرسة**: كل مقطع يتحول إلى متجه (معجمي أو دلالي) ويُخزن في فهرس numpy بسيط.
-4. **الإجابة**: السؤال يُحوّل بنفس الطريقة، تُسترجع أقرب المقاطع، تُعرض حرفياً مع التوثيق، ويُبنى الشرح آلياً من جمل المقاطع نفسها في قسم موسوم.
+3. **الفهرسة**: BM25 بميزات متناثرة دقيقة مع بوابة تطابق كامل الكلمة، وتسامح اختياري مع خطأ حرف واحد.
+4. **الإجابة**: تُسترجع أقرب المقاطع وتُعرض حرفياً مع التوثيق، ويُبنى الشرح آلياً من جمل المقاطع نفسها في قسم موسوم.
 
 ## حدود صريحة / Honest limits
 
 - الاقتباسات حرفية على مستوى الكلمات؛ فواصل الأسطر داخل الفقرة تُسوّى إلى مسافات (سلوك قارئات PDF المعتاد).
-- بعض ملفات PDF العربية مخزنة كحروف مركّبة بترتيب بصري معكوس؛ الأداة تكتشف ذلك وتستعيد النص المنطقي تلقائياً (textfix.py)، مع الاكتفاء بتصحيح الحروف في الأسطر المختلطة باللاتينية.
 - أرقام الفقرات تتبع كتل تخطيط الـPDF؛ في بعض الملفات العربية كل سطر ملفوف يظهر كتلة مستقلة، فيُقتبس بنطاق مثل «فقرة 1-7» بدل فقرة واحدة.
-- OCR العربية أضعف جزء: توقع أخطاء تعرّف، لذلك اقتباسات صفحات OCR موسومة وتُنصح مراجعتها مع صورة الصفحة.
-- المحرك المعجمي لا يفهم المرادفات؛ البحث الدلالي (requirements-ml.txt) أقوى لكنه يحتاج تنزيل نموذج عند أول استخدام.
+- OCR العربية أضعف جزء: top1 6/8 على عينة ممسوحة اصطناعية؛ اقتباسات صفحات OCR موسومة وتُنصح مراجعتها مع صورة الصفحة.
+- المحرك المعجمي لا يفهم المرادفات: top1 3/15 على أسئلة معاد صياغتها؛ الوضع الدلالي أفضل (7/15) لكنه يحتاج ~1.5GB ذاكرة ونموذجاً يُنزّل عند أول استخدام.
 - المرجع بصيغة APA مبسطة: مؤلف وعنوان وسنة من بيانات PDF الوصفية؛ بيانات الناشر غير متوفرة عادة في PDF.
-- لا توجد واجهة اختيارات: الأداة تفترض الأفضل (OCR مفعّل، أفضل محرك متاح) وتخبرك بما استخدمته.
+- لم تُختبر نسخة الجوال (APK) على جهاز حقيقي بعد، ولا OCR العربية على مسح ضوئي حقيقي غير اصطناعي.
 
-Quotes are verbatim at the word level (line breaks inside a paragraph are normalized to spaces, matching how PDF readers copy text). Some Arabic PDFs store text as shaped visual-order glyphs; ingestion detects that and recovers logical text (textfix.py), falling back to codepoint-only fixes on mixed-script lines. Paragraph numbers follow PDF layout blocks; in some Arabic PDFs each wrapped line is its own block, so a quote may cite a range like 'paragraph 1-7' instead of a single paragraph. Arabic OCR is the weakest part, so OCR quotes are flagged. The lexical engine does not know synonyms. APA references are simplified (author, title, year from PDF metadata; publisher data is rarely present in PDFs). There are no settings screens: the app assumes sensible defaults and tells you what it used.
+Quotes are verbatim at the word level (line breaks inside a paragraph are normalized to spaces). Paragraph numbers follow PDF layout blocks; in some Arabic PDFs each wrapped line is its own block, so a quote may cite a range like 'paragraph 1-7'. Arabic OCR is the weakest part (top1 6/8 on the synthetic scan), so OCR quotes are flagged. The lexical engine does not know synonyms (top1 3/15 on paraphrases; the opt-in semantic mode reaches 7/15). APA references are simplified (author, title, year from PDF metadata). The Android APK has not been tested on a real device yet, and Arabic OCR has not been validated on real-world scans.
 
 ## التطوير / Development
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests -q
-PYTHONPATH=src python -m rca.cli demo   # smoke test
+python -m pytest tests -q                 # 64 tests, offline and deterministic
+cd flutter_app && flutter analyze && flutter test
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the tests and the CLI demo on every push. All tests are offline and deterministic: no model downloads, no network.
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend tests, Flutter analyze/widget tests, and the APK + web builds on every push. The manual `screenshots.yml` workflow regenerates the screenshots above.
 
-## البنية / Layout
+## البنية التفصيلية / Layout
 
 ```
 flutter_app/            التطبيق الرئيسي (Flutter): عربي RTL، جوال + ويب، اختبارات ودجت
@@ -126,8 +154,9 @@ src/rca/
   errors.py             bilingual apologetic errors with suggested fixes
   sample.py             synthetic sample PDF generator (EN + Arabic via Amiri)
   cli.py                demo / ask commands
-tests/                  offline pytest suite (52 tests)
+tests/                  offline pytest suite (64 tests)
 scripts/benchmark.py    corpus builder + page-hit-rate benchmark (see BENCHMARKS.md)
+scripts/capture_screenshots.py   Playwright harness that produces docs/screenshots/
 assets/fonts/           Amiri-Regular.ttf (OFL), used for the Arabic sample page
 ```
 
