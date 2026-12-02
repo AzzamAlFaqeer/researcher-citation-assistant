@@ -23,7 +23,13 @@ _TOKEN = re.compile(r"\w+", re.UNICODE)
 # so they would split words), tatweel, alef variants, alef maqsura -> ya.
 # Quotes keep the original text; only the matching form is normalized.
 _AR_STRIP = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
-_AR_MAP = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي"})
+# Persian/Urdu letter forms (ی ک ھ ہ) are common in real Arabic scans and OCR
+# output (found on archive.org's text layer of a real 1858 print); fold them
+# to the Arabic letters.
+_AR_MAP = str.maketrans({
+    "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي",
+    "ی": "ي", "ې": "ي", "ک": "ك", "ھ": "ه", "ہ": "ه",
+})
 
 
 def normalize_text(text):
