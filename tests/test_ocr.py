@@ -34,3 +34,52 @@ def test_availability_requires_binary_and_bindings():
         bindings = False
     if not bindings:
         assert ocr.available() is False
+
+
+@pytest.mark.skipif(not ocr_ready, reason="tesseract binary or Python bindings not installed")
+def test_pick_language_chooses_english_for_english_page():
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_textbox(
+        pymupdf.Rect(72, 72, 520, 300),
+        "The quick brown fox jumps over the lazy dog near the river bank.",
+        fontsize=20,
+    )
+    picked = ocr.pick_language(page.get_pixmap(dpi=200))
+    doc.close()
+    langs = []
+    try:
+        import pytesseract
+        langs = [l for l in pytesseract.get_languages() if l != "osd"]
+    except Exception:
+        pass
+    if "eng" in langs and "ara" in langs:
+        assert picked == "eng"
+    else:
+        assert picked in langs or picked is None
+
+
+@pytest.mark.skipif(not ocr_ready, reason="tesseract binary or Python bindings not installed")
+def test_extract_pages_auto_ocr_on_image_only_pdf(tmp_path):
+    from rca.pdf_ingest import extract_pages
+
+    src = pymupdf.open()
+    page = src.new_page()
+    page.insert_textbox(
+        pymupdf.Rect(72, 72, 520, 300),
+        "Auto language selection test sentence for extraction.",
+        fontsize=20,
+    )
+    pix = page.get_pixmap(dpi=150)
+    img_pdf = pymupdf.open()
+    ip = img_pdf.new_page(width=pix.width, height=pix.height)
+    ip.insert_image(ip.rect, stream=pix.tobytes("png"))
+    path = tmp_path / "scan.pdf"
+    img_pdf.save(str(path))
+    src.close()
+    img_pdf.close()
+
+    pages, _ = extract_pages(path)  # default ocr_lang="auto"
+    assert pages[0].method == "ocr"
+    joined = " ".join(pages[0].paragraphs)
+    assert "language" in joined or "extraction" in joined
