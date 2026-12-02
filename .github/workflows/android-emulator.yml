@@ -18,9 +18,9 @@ jobs:
       matrix:
         include:
           - name: phone
-            profile: pixel_6
+            profile: Nexus 6
           - name: tablet
-            profile: pixel_c
+            profile: Nexus 9
     steps:
       - uses: actions/checkout@v4
 
@@ -61,20 +61,18 @@ jobs:
       - name: Run integration_test on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
-          target: google_apis
+          api-level: 30
+          target: default
           arch: x86_64
           profile: ${{ matrix.profile }}
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 6000M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          working-directory: flutter_app
-          script: >-
-            flutter drive
-            --driver=test_driver/integration_test.dart
-            --target=integration_test/screens_test.dart
-            --dart-define=PROFILE=${{ matrix.name }}
-            --dart-define=API_BASE_URL=http://10.0.2.2:8000
-            -d emulator-5554
+          force-avd-creation: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash scripts/run_emulator_drive.sh ${{ matrix.name }}
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -88,4 +86,11 @@ jobs:
         with:
           name: android-${{ matrix.name }}-api-log
           path: ${{ runner.temp }}/api.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.name }}-logcat
+          path: flutter_app/logs/logcat.txt
           if-no-files-found: ignore
