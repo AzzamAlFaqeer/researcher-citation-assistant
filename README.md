@@ -60,6 +60,10 @@ pip install -r requirements-ml.txt   # sentence-transformers, model downloads on
 
 By default the app runs fully offline with a lexical engine (word and character n-gram matching). Install `requirements-ml.txt` to switch to a multilingual embedding model (`intfloat/multilingual-e5-small`) for real semantic search; the app picks it up automatically and tells you which engine is active.
 
+### وضع الدمج / Hybrid mode (optional)
+
+`RCA_RERANK=1` re-sorts the lexical candidates with the multilingual model (needs `requirements-ml.txt`, about 1.4GB RAM). Off by default. `/health` reports the reranker.
+
 ### المستندات الممسوحة ضوئياً / Scanned documents
 
 ```bash

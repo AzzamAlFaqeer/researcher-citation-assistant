@@ -29,12 +29,34 @@ questions: 37   top1_rate: 0.73   top3_rate: 0.946   junk_rejected: 3/3
 
 Fixes this round: exact 64-bit feature ids (no collisions), BM25 ranking instead of cosine, whole-word match requirement (character n-grams alone no longer answer gibberish questions).
 
+## Round 3 (partial): semantic engine e5-small, candide_fr + arabic_synthetic only
+
+```
+build 28.5s for 143 pages (vs 0.6s lexical), peak_mem_mb 1607 (torch + model)
+top1_rate 0.214   top3_rate 0.571   junk_rejected 0/3
+```
+
+Findings:
+- BM25 beats e5-small on verbatim keyword questions (semantic similarity smears across near-identical pages). The semantic engine should win on paraphrased questions; that question type is not in the benchmark yet.
+- Absolute cosine thresholds cannot reject junk for e5: out-of-distribution questions still score ~0.8. Junk rejection needs a lexical gate.
+- e5-small + torch costs ~1.6GB peak RAM and ~40x slower indexing on CPU.
+
+Planned fix (batch 3): hybrid retrieval: BM25 whole-word gate + BM25 candidates, semantic re-rank of the top N; paraphrase-question benchmark set; lazy-load the model only when the user opts into semantic mode.
+
+## Round 4 (batch 3), lexical engine, all literal
+
+- Arabic generator now adds rare words plus a unique marker word per paragraph (116 pages); all 3000 markers survive the PDF extraction round trip.
+- Question builder now keys on lowest-document-frequency words (boilerplate-only lines are not valid questions). Full run, 6 books, 42 questions: top1 1.0, top3 1.0, junk rejected 3/3, build 5.8s, peak 231MB. Earlier rounds used easier-to-confuse questions, so do not compare the 1.0 directly with 0.73 in round 2.
+- Paraphrase questions (7 handcrafted, no shared keywords, EN books only): keyword engine top1 1/7, top3 3/7. Hybrid (BM25 gate + e5 rerank of 20 candidates): top1 2/7, top3 3/7, ~4.1s per query, peak 1443MB. Sample is too small to claim a gain; the cost is large.
+- OCR scans: first run scored 0/16. Cause 1: this box has no English tesseract data (eng.traineddata symlink pointed nowhere), so English pages were read with the Arabic model (garbage). Cause 2: the old default forced "ara+eng". Fix applied: ocr_lang="auto" scores each installed language on the first scanned page. NOT re-benchmarked and the auto picker is NOT unit tested. The synthetic Arabic scans also look reversed in OCR output (rendering artifact of the generator), so that number is unreliable.
+- Bug fixed in the benchmark: scan questions were sampled from the whole source book instead of the scan's page window.
+
 ## Known gaps (next rounds)
 
 - arabic_synthetic top1 2/8 is a corpus artifact: template paragraphs repeat the same 6 keywords across a topic, so pages within a topic are near-identical and page-level disambiguation is ill-posed. The generator needs per-paragraph rare words. top3 6/8 reflects the near-ties.
 - faust_de produced only 1 qualifying question (short verse lines fail the 6-word filter); question sampling needs a poetry-aware path.
-- Semantic engine (multilingual-e5-small) installed but benchmark not yet run.
-- Noisy scans / OCR path not yet benchmarked (tesseract + ara traineddata prepared).
+- Semantic engine (multilingual-e5-small) benchmarked partially (round 3 above); full-corpus run pending the hybrid reranker.
+- OCR re-benchmark pending with eng+ara data (eng.traineddata from tessdata_fast); about 12 minutes for 42 pages.
 - Per-book query latency grows with corpus size (20ms at 1343 pages); fine for a researcher's library, revisit with indexing if a user loads hundreds of books.
 
 Reproduce: `python scripts/benchmark.py make-corpus --out bench_output/corpus` then `python scripts/benchmark.py run --corpus bench_output/corpus --engine keyword`.
