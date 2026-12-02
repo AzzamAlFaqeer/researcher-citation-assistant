@@ -104,3 +104,12 @@ Input: archive.org item AAlexandrina-028220, Ibn Khaldun, Prolegomenes (de Slane
 - Sample B (pages 201, 208, ... 369; 3-word questions): build 105.5s, top1 20/25, top3 20/25, 5 refused. The 5 refused questions are built from rare words that are themselves reference-OCR garbage (for example a token like ويظهرعليما), so no engine could match them; every question that was answered was answered correctly (20/20).
 - Finding that came from the real input: the reference OCR (and real printed Arabic OCR in general) uses Persian letter forms (ی ک ھ ہ). normalize_text now folds them to ي ك ه, so a normal keyboard query matches. Unit tested.
 - Caveats: gold and engine are both OCR, so this measures retrieval robustness to real OCR noise, not text accuracy; one book, one print style (1858 Paris edition); words chosen as df==1 inside a 25-page sample, which is easier than a 421-page library.
+
+## Round 11: whole-book run exposes OCR language bug (real scan, Ibn Khaldun Prolegomena, archive.org AAlexandrina-028220)
+
+Whole 421-page run, language auto-detected from page 0 (Latin cover): `{"pages": 421, "ocr_pages": 412, "build_s": 2790.2, "questions": 78, "top1": 0, "top3": 0, "refused": 78}`.
+Cause: every page was OCR'd as English. Fix: language is chosen from 5 pages spread through the book (`ocr.pick_language_multi`). Regression test added.
+
+Re-run after the fix, first 20 pages including the cover (`--start 0 --step 1 --pages 20 --words 4`):
+`{"pages": 20, "ocr_pages": 15, "build_s": 1538.9, "questions": 11, "top1": 10, "top3": 11, "refused": 0}`
+Not re-run: the full 421 pages (about 47 min uncontended). Build time here was slow because the box was shared.
