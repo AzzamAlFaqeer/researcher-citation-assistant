@@ -50,5 +50,5 @@ def test_deterministic():
 
 def test_make_embedder_offline_path_gives_no_notice():
     embedder, notice = make_embedder(prefer_ml=False)
-    assert embedder.name == "keyword-v2"
+    assert embedder.name == "keyword-v3"
     assert notice is None

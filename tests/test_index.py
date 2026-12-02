@@ -58,6 +58,38 @@ def test_load_rejects_wrong_embedder(tmp_path):
     try:
         VectorIndex.load(path, Other())
     except ValueError as err:
-        assert "keyword-v2" in str(err)
+        assert "keyword-v3" in str(err)
     else:  # pragma: no cover
         raise AssertionError("expected ValueError")
+
+
+def _lexical_index():
+    from rca.index import LexicalIndex
+    pages = [
+        PageText("a.pdf", 1, ["sleep and memory consolidation at night"]),
+        PageText("b.pdf", 1, ["tractor maintenance and harvest schedules"]),
+    ]
+    idx = LexicalIndex(KeywordEmbedder())
+    idx.add(chunk_pages(pages, max_words=100))
+    return idx
+
+
+def test_lexical_search_best_first():
+    idx = _lexical_index()
+    results = idx.search("how does sleep affect memory", top_k=2)
+    assert results and results[0][0].file == "a.pdf"
+
+
+def test_lexical_exact_zero_for_no_overlap():
+    idx = _lexical_index()
+    assert idx.search("zzzz qqqq vvvv", min_score=0.0) == []
+
+
+def test_lexical_save_load_round_trip(tmp_path):
+    idx = _lexical_index()
+    path = tmp_path / "lex.pkl"
+    idx.save(path)
+    from rca.index import LexicalIndex
+    loaded = LexicalIndex.load(path, KeywordEmbedder())
+    assert len(loaded) == 2
+    assert loaded.search("sleep memory")[0][0].file == "a.pdf"
