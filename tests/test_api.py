@@ -152,3 +152,26 @@ def test_gradual_score_decay_keeps_tail():
     results = [(chunk(f"t{i}"), s) for i, s in enumerate([10.0, 4.0, 3.9])]
     kept = Assistant._gap_cut(results, 0.5)
     assert len(kept) == 1
+
+
+def test_failed_upload_leaves_no_file_and_delete_still_works(client):
+    # Regression: a rejected upload used to stay in uploads/, so the next
+    # delete (which re-indexes everything) crashed on the broken file.
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("good.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/documents", files={"file": ("broken.pdf", b"not a pdf", "application/pdf")})
+    assert res.status_code == 422
+    assert not list((tmp_path / "data" / "uploads").glob("broken*"))
+    res = c.delete("/documents/good.pdf")
+    assert res.status_code == 200
+    assert c.get("/documents").json()["documents"] == []
+
+
+def test_oversized_upload_is_refused_politely(tmp_path):
+    lib = Library(data_dir=tmp_path / "data", prefer_ml=False, max_upload_mb=0.001)
+    c = TestClient(create_app(library=lib))
+    res = c.post("/documents", files={"file": ("big.pdf", b"%PDF-" + b"x" * 5000, "application/pdf")})
+    assert res.status_code == 413
+    d = res.json()["detail"]
+    assert "نعتذر" in d["ar"] and d["suggestions_ar"]
+    assert not list((tmp_path / "data" / "uploads").glob("big*"))
