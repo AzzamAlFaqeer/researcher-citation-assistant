@@ -51,12 +51,19 @@ Planned fix (batch 3): hybrid retrieval: BM25 whole-word gate + BM25 candidates,
 - OCR scans: first run scored 0/16. Cause 1: this box has no English tesseract data (eng.traineddata symlink pointed nowhere), so English pages were read with the Arabic model (garbage). Cause 2: the old default forced "ara+eng". Fix applied: ocr_lang="auto" scores each installed language on the first scanned page. NOT re-benchmarked and the auto picker is NOT unit tested. The synthetic Arabic scans also look reversed in OCR output (rendering artifact of the generator), so that number is unreliable.
 - Bug fixed in the benchmark: scan questions were sampled from the whole source book instead of the scan's page window.
 
+## Round 5 (batch 4), OCR scans with working language data, all literal
+
+- scan_en_noisy (30 noisy rotated pages, tesseract eng): top1 8/8, top3 8/8, junk rejected 3/3, build 233.7s (about 7.8s/page OCR), peak 311MB.
+- scan_ar_noisy (12 noisy pages): the old generator rendered unshaped reversed Arabic, which tesseract could never read. New generator renders the scan source with insert_htmlbox + Amiri (properly shaped pixels; its text layer does not round-trip, but a scan only needs pixels). Result: top1 5/8, top3 7/8, junk 3/3, build 138.4s, peak 256MB. Remaining misses are OCR word noise vs the whole-word gate, not a pipeline bug.
+- OCR language: default is now auto (pick_language scores each installed language on the first scanned page). Root cause of the round-4 zero: the box's eng.traineddata symlink pointed nowhere, so English pages were read as Arabic. Unit tests added: pick_language on an English page, and auto OCR end-to-end on an image-only PDF (both skip when tesseract is absent).
+- CI: the "1 skipped" test was the OCR test; pytesseract/Pillow were missing from requirements-dev.txt. Added.
+
 ## Known gaps (next rounds)
 
 - arabic_synthetic top1 2/8 is a corpus artifact: template paragraphs repeat the same 6 keywords across a topic, so pages within a topic are near-identical and page-level disambiguation is ill-posed. The generator needs per-paragraph rare words. top3 6/8 reflects the near-ties.
 - faust_de produced only 1 qualifying question (short verse lines fail the 6-word filter); question sampling needs a poetry-aware path.
 - Semantic engine (multilingual-e5-small) benchmarked partially (round 3 above); full-corpus run pending the hybrid reranker.
-- OCR re-benchmark pending with eng+ara data (eng.traineddata from tessdata_fast); about 12 minutes for 42 pages.
+- OCR scans benchmarked (round 5). Arabic scan top1 5/8 limited by OCR word noise; consider a fuzzy-match mode for OCR'd text later.
 - Per-book query latency grows with corpus size (20ms at 1343 pages); fine for a researcher's library, revisit with indexing if a user loads hundreds of books.
 
 Reproduce: `python scripts/benchmark.py make-corpus --out bench_output/corpus` then `python scripts/benchmark.py run --corpus bench_output/corpus --engine keyword`.
