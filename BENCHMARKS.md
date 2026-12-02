@@ -113,3 +113,17 @@ Cause: every page was OCR'd as English. Fix: language is chosen from 5 pages spr
 Re-run after the fix, first 20 pages including the cover (`--start 0 --step 1 --pages 20 --words 4`):
 `{"pages": 20, "ocr_pages": 15, "build_s": 1538.9, "questions": 11, "top1": 10, "top3": 11, "refused": 0}`
 Not re-run: the full 421 pages (about 47 min uncontended). Build time here was slow because the box was shared.
+
+## Round 12: full 421-page real scan after the OCR language fix
+
+`{"pages": 421, "ocr_pages": 412, "build_s": 5362.4, "questions": 76, "top1": 72, "top3": 73, "refused": 3}` (rarest-word questions, `--words 4`, `--sample 78`).
+Before the fix the same run was 0/78 (Round 11).
+
+Natural Arabic questions (6, plain keyword mode, gold page vs returned pages):
+- 46: [46, 47, 131] hit top1
+- 61: [60, 61, 59] hit top3 (not top1)
+- 91: [260, 121, 19] miss
+- 120: [120, 50, 212] hit top1
+- 300: [384, 300, 391] hit top3 (not top1)
+- 380: [380, 382, 379] hit top1
+Result: top1 3/6, top3 5/6. Only 6 questions, so this is a smoke check, not a benchmark. Misses are paraphrase-style questions with few exact words in common with the OCR text, where semantic mode (opt-in) is the intended tool.
