@@ -58,12 +58,20 @@ Planned fix (batch 3): hybrid retrieval: BM25 whole-word gate + BM25 candidates,
 - OCR language: default is now auto (pick_language scores each installed language on the first scanned page). Root cause of the round-4 zero: the box's eng.traineddata symlink pointed nowhere, so English pages were read as Arabic. Unit tests added: pick_language on an English page, and auto OCR end-to-end on an image-only PDF (both skip when tesseract is absent).
 - CI: the "1 skipped" test was the OCR test; pytesseract/Pillow were missing from requirements-dev.txt. Added.
 
+## Round 6 (batch 5), all literal
+
+- Fuzzy OCR-error tolerance in the lexical engine: query words absent from the vocabulary are retried against vocabulary words within one edit (weight 0.6, up to 3 variants, words of 5+ letters only). Junk rejection keeps an exact-or-two-fuzzy-hits gate. Unit tests: tolerance, refusal when all words corrupted, junk still refused, exact-path scores bit-identical with fuzzy on/off.
+- Paraphrase set expanded to 15 questions (added candide_fr x3, faust_de x3; whitespace-normalized anchor matching). Keyword: top1 3/15 (0.2), top3 7/15 (0.467). Hybrid (BM25 + e5 rerank): top1 7/15 (0.467), top3 9/15 (0.6), about 4.2s per query, peak 1493MB. First evidence the semantic rerank earns its cost on paraphrase questions; still a small sample.
+- faust_de question sampling fixed for poetry (adjacent lines joined into units): now 8 questions per run (was 1-2).
+- Full lexical run after all changes (6 books, 48 questions): top1 1.0, top3 1.0, junk 3/3, build 5.9s, peak 240MB. Exact path unchanged by fuzzy.
+- Scans with fuzzy on: scan_en_noisy top1 8/8 top3 8/8 (build 243.2s); scan_ar_noisy top1 6/8 top3 8/8 (build 135.0s), junk 3/3, peak 354MB. Fuzzy lifted scan_ar from top1 5/8 / top3 7/8.
+
 ## Known gaps (next rounds)
 
 - arabic_synthetic top1 2/8 is a corpus artifact: template paragraphs repeat the same 6 keywords across a topic, so pages within a topic are near-identical and page-level disambiguation is ill-posed. The generator needs per-paragraph rare words. top3 6/8 reflects the near-ties.
-- faust_de produced only 1 qualifying question (short verse lines fail the 6-word filter); question sampling needs a poetry-aware path.
+- faust_de poetry sampling fixed in batch 5 (joined line units): 8 questions.
 - Semantic engine (multilingual-e5-small) benchmarked partially (round 3 above); full-corpus run pending the hybrid reranker.
-- OCR scans benchmarked (round 5). Arabic scan top1 5/8 limited by OCR word noise; consider a fuzzy-match mode for OCR'd text later.
+- Fuzzy OCR mode done (round 6). scan_ar top1 6/8 top3 8/8; remaining misses are words corrupted by more than one character.
 - Per-book query latency grows with corpus size (20ms at 1343 pages); fine for a researcher's library, revisit with indexing if a user loads hundreds of books.
 
 Reproduce: `python scripts/benchmark.py make-corpus --out bench_output/corpus` then `python scripts/benchmark.py run --corpus bench_output/corpus --engine keyword`.
