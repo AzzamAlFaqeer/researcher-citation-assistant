@@ -130,15 +130,55 @@ AR_TEMPLATES = [
 ]
 
 
+AR_EXTRA = {
+    "الفضاء والكواكب": ["مذنبات", "سدم", "كويكبات", "مسارات", "انفجارات", "إشعاعات", "تلسكوبات", "مجرات", "أقمار", "نيازك"],
+    "طب القلب": ["شرايين", "أذينين", "بطينين", "تجلطات", "قسطرة", "تخطيط", "إيقاعات", "عضلات", "صمامات", "أوعية"],
+    "التاريخ العباسي": ["خلفاء", "دواوين", "بربك", "أصقاع", "بيمارستان", "تراجمة", "فتوحات", "أموال", "رسائل", "حواضر"],
+    "الشعر الجاهلي": ["معلقات", "قوافي", "أوزان", "بحور", "مجالس", "رواة", "مفردات", "نسيب", "رحيل", "وقوف"],
+    "الاقتصاد والتجارة": ["قوافل", "أسواق", "عملات", "موانئ", "بضائع", "دفاتر", "مسارات", "أرباح", "شركات", "رسوم"],
+    "جغرافيا الأنهار": ["روافد", "مصبات", "وديان", "سدود", "فيضانات", "جريان", "مناسيب", "تربة", "دلتا", "ينابيع"],
+    "علم الجبر": ["معادلات", "مجهولات", "كسور", "مربعات", "جذور", "حدود", "متتابعات", "خوارزميات", "براهين", "مقادير"],
+    "فيزياء الضوء": ["عدسات", "انعكاسات", "انكسارات", "أطياف", "موجات", "مناشير", "تداخل", "حيود", "سرعات", "أشعة"],
+    "كيمياء العناصر": ["ذرات", "تفاعلات", "أحماض", "قواعد", "مركبات", "أكاسيد", "محاليل", "بلورات", "روابط", "شوارد"],
+    "علم النحو": ["فواعل", "مفاعيل", "جمل", "إعرابات", "حروف", "أسماء", "أفعال", "تنوين", "خبر", "مبتدأ"],
+}
+
+AR_RARE_TEMPLATE = " ومن مفردات هذا الموضع تحديداً: {r1} و{r2}."
+
+# digit -> Arabic letter, for coining per-paragraph unique marker words out of
+# pure letters (digits could be re-ordered by the visual-order extraction path)
+_AR_DIGIT_LETTERS = "ابتثجحخدذر"
+
+
+def _marker(serial):
+    """Unique pure-letter marker word for one paragraph, e.g. علامةبتث."""
+    code = "".join(_AR_DIGIT_LETTERS[int(d)] for d in str(serial))
+    return "علامة" + code
+
+
 def generate_arabic_book(paras_per_topic=300, seed=7):
-    """~130 synthetic Arabic pages: 10 topics, template-generated sentences."""
+    """~130 synthetic Arabic pages: 10 topics, template-generated sentences.
+
+    Every paragraph carries two rare words sampled per topic plus a unique
+    coined marker word (علامة + letter-coded serial), so pages are
+    distinguishable and page-level hit rate is measurable (round-2 corpus
+    repeated six keywords per topic, which made pages near-identical).
+    """
     rnd = random.Random(seed)
     chapters = []
+    serial = 0
     for topic, words in AR_TOPICS:
+        extra = AR_EXTRA[topic]
         paras = []
         for _ in range(paras_per_topic):
             a, b, c = rnd.sample(words, 3)
-            paras.append(rnd.choice(AR_TEMPLATES).format(a=a, b=b, c=c, topic=topic))
+            r1, r2 = rnd.sample(extra, 2)
+            para = rnd.choice(AR_TEMPLATES).format(a=a, b=b, c=c, topic=topic)
+            if rnd.random() < 0.7:
+                para = para + AR_RARE_TEMPLATE.format(r1=r1, r2=r2)
+            para = para + " " + _marker(serial) + "."
+            serial += 1
+            paras.append(para)
         chapters.append("\n".join(paras))
     return "\n".join(chapters)
 
@@ -222,17 +262,38 @@ STOP = set("the a an and of to in is was were are be been it its as at by for on
 
 
 def make_questions(pages, n, lang, seed=11):
-    """Pick pages, build a question from distinctive words; gold = page no."""
+    """Pick pages, build a question from distinctive words; gold = page no.
+
+    Distinctive = lowest document frequency across the book's pages, so the
+    question keys on words that identify the page instead of boilerplate that
+    appears everywhere (round-3: Arabic template words swamped the rare ones).
+    """
     rnd = random.Random(seed)
     picks = rnd.sample(range(len(pages)), min(n, len(pages)))
+
+    def content_words(line):
+        words = [w.strip(".,;:!?()[]\"'«»—-").lower() for w in line.split()]
+        return [w for w in words if len(w) > 4 and w not in STOP]
+
+    df = {}
+    for page in pages:
+        seen = set()
+        for ln in page.split("\n"):
+            seen.update(content_words(ln))
+        for w in seen:
+            df[w] = df.get(w, 0) + 1
+
     questions = []
     for idx in picks:
         lines = [ln for ln in pages[idx].split("\n") if len(ln.split()) >= 6]
         if not lines:
             continue
-        line = rnd.choice(lines)
-        words = [w.strip(".,;:!?()[]\"'«»—-").lower() for w in line.split()]
-        content = [w for w in words if len(w) > 4 and w not in STOP][:6]
+        # prefer lines carrying a page-identifying word (lowest document
+        # frequency); a line made only of shared boilerplate has no single
+        # correct page, so it is a bad benchmark question, not an engine miss
+        rnd.shuffle(lines)
+        line = min(lines, key=lambda ln: min([df.get(w, 0) for w in content_words(ln)] or [10**9]))
+        content = sorted(set(content_words(line)), key=lambda w: df.get(w, 0))[:6]
         if len(content) < 3:
             continue
         questions.append({"question": " ".join(content), "page": idx + 1})
@@ -240,6 +301,29 @@ def make_questions(pages, n, lang, seed=11):
 
 
 JUNK = ["qxzj kjwvh blorp znq", "wvqzf jxk plmk rdts", "qzxwvj klmnp bhfdg"]
+
+
+def _paraphrase_questions(corpus, entry):
+    """Resolve handcrafted paraphrase questions for one document.
+
+    Each fixture carries a verbatim anchor; the gold page is the page that
+    contains the anchor, resolved against the recorded page map.
+    """
+    fixture = Path(__file__).with_name("paraphrase_questions.json")
+    entries = json.loads(fixture.read_text(encoding="utf-8"))
+    sidecar = corpus / f"{entry['name']}.pages.json"
+    if not sidecar.exists():
+        return []
+    pages = json.loads(sidecar.read_text(encoding="utf-8"))["pages"]
+    questions = []
+    for item in entries:
+        if item["book"] != entry["name"]:
+            continue
+        anchor_pages = [i + 1 for i, p in enumerate(pages)
+                        if item["anchor"].lower() in p.lower()]
+        if anchor_pages:
+            questions.append({"question": item["question"], "page": anchor_pages[0]})
+    return questions
 
 
 def rss_mb():
@@ -257,15 +341,19 @@ def cmd_run(args):
     if args.skip_scans:
         manifest = [m for m in manifest if not m.get("scan")]
 
-    if args.engine == "st":
+    if args.engine == "hybrid":
+        embedder = KeywordEmbedder()
+        assistant = Assistant(embedder=embedder, reranker=STEmbedder())
+    elif args.engine == "st":
         embedder = STEmbedder()
         assistant = Assistant(embedder=embedder)
     else:
         embedder = KeywordEmbedder()
         assistant = Assistant(embedder=embedder)
+    engine_label = args.engine
 
     base_mem = rss_mb()
-    results = {"engine": embedder.name, "docs": [], "totals": {}}
+    results = {"engine": engine_label, "docs": [], "totals": {}}
     q_per_doc = args.questions
 
     t_build_start = time.perf_counter()
@@ -279,18 +367,17 @@ def cmd_run(args):
                    "chunks": report.chunks, "ocr_pages": report.ocr_pages,
                    "build_s": round(build_s, 2)}
 
-        if entry.get("scan"):
+        if args.paraphrase:
+            questions = _paraphrase_questions(corpus, entry)
+        elif entry.get("scan"):
             # gold for scans: question from the source book's mapped page
             src_pages = json.loads(
                 (corpus / f"{entry['source']}.pages.json").read_text(encoding="utf-8"))["pages"]
             first = entry["first_page"]
-            questions = make_questions(src_pages, q_per_doc, entry["lang"], seed=first)
-            for q in questions:
-                src_page = q["page"]  # 1-based page in source
-                q["page"] = src_page - first + 1  # page inside the scan
-                if not (1 <= q["page"] <= entry["pages"]):
-                    q["skip"] = True
-            questions = [q for q in questions if not q.get("skip")]
+            # questions come only from the source pages this scan contains,
+            # so gold = position inside the scan
+            window = src_pages[first - 1:first - 1 + entry["pages"]]
+            questions = make_questions(window, q_per_doc, entry["lang"], seed=first)
         else:
             pages = json.loads(
                 (corpus / f"{name}.pages.json").read_text(encoding="utf-8"))["pages"]
@@ -356,10 +443,12 @@ def main():
     mc.set_defaults(func=cmd_make_corpus)
     rn = sub.add_parser("run")
     rn.add_argument("--corpus", required=True)
-    rn.add_argument("--engine", choices=["keyword", "st"], default="keyword")
+    rn.add_argument("--engine", choices=["keyword", "st", "hybrid"], default="keyword")
     rn.add_argument("--questions", type=int, default=8)
     rn.add_argument("--only", help="comma-separated doc names")
     rn.add_argument("--skip-scans", action="store_true")
+    rn.add_argument("--paraphrase", action="store_true",
+                    help="ask the handcrafted paraphrase questions instead of generated ones")
     rn.add_argument("--out")
     rn.set_defaults(func=cmd_run)
     args = parser.parse_args()
