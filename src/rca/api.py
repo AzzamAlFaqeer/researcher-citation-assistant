@@ -26,13 +26,14 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .errors import RCAError
+from .errors import FileTooLargeError, RCAError
 from .index import VectorIndex
 from .pipeline import Assistant
 
 DATA_DIR = Path(os.environ.get("RCA_DATA_DIR", "rca_data"))
 PREFER_ML = os.environ.get("RCA_PREFER_ML", "1") != "0"
 ALLOW_OCR = os.environ.get("RCA_OCR", "1") != "0"
+MAX_UPLOAD_MB = float(os.environ.get("RCA_MAX_UPLOAD_MB", "200"))
 RERANK = os.environ.get("RCA_RERANK", "0") == "1"
 
 
@@ -69,7 +70,9 @@ def _error_payload(err: RCAError):
 class Library:
     """Persistent document library: Assistant plus on-disk state."""
 
-    def __init__(self, data_dir=DATA_DIR, prefer_ml=PREFER_ML, allow_ocr=ALLOW_OCR):
+    def __init__(self, data_dir=DATA_DIR, prefer_ml=PREFER_ML, allow_ocr=ALLOW_OCR,
+                 max_upload_mb=MAX_UPLOAD_MB):
+        self.max_upload_mb = max_upload_mb
         self.data_dir = Path(data_dir)
         self.uploads = self.data_dir / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
@@ -132,9 +135,19 @@ class Library:
         while target.exists() and target.read_bytes() != data:
             target = self.uploads / f"{target.stem}-{n}{target.suffix}"
             n += 1
+        if len(data) > self.max_upload_mb * 1024 * 1024:
+            raise FileTooLargeError(safe_name, self.max_upload_mb)
+        existed = target.exists()
         target.write_bytes(data)
         with self.lock:
-            report = self.assistant.add_document(target)
+            try:
+                report = self.assistant.add_document(target)
+            except Exception:
+                # a rejected file must not stay in uploads/: every later
+                # delete re-indexes all stored files and would crash on it
+                if not existed:
+                    target.unlink(missing_ok=True)
+                raise
             docs = [d for d in self.meta.get("documents", []) if d["file"] != report.file]
             docs.append(report.__dict__)
             self.meta["documents"] = docs
@@ -180,9 +193,12 @@ def create_app(library=None):
 
     @app.post("/documents")
     def upload(file: UploadFile = File(...)):
-        data = file.file.read()
+        limit = int(lib.max_upload_mb * 1024 * 1024)
+        data = file.file.read(limit + 1)  # never buffer more than the limit
         try:
             report = lib.add_pdf(file.filename or "document.pdf", data)
+        except FileTooLargeError as err:
+            raise HTTPException(status_code=413, detail=_error_payload(err))
         except RCAError as err:
             raise HTTPException(status_code=422, detail=_error_payload(err))
         return {"report": report.__dict__, "engine": lib.engine}

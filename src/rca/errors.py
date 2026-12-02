@@ -128,3 +128,18 @@ class NoRelevantPassagesError(RCAError):
                  "Check that the uploaded documents actually cover the topic."),
             ],
         )
+
+
+class FileTooLargeError(RCAError):
+    def __init__(self, filename, limit_mb):
+        mb = f"{limit_mb:g}"
+        super().__init__(
+            detail_ar=f"الملف «{filename}» أكبر من الحد المسموح ({mb} ميغابايت).",
+            detail_en=f"The file '{filename}' is larger than the allowed {mb} MB.",
+            suggestions=[
+                ("قسّم الكتاب إلى أجزاء (مثلاً فصول) وارفع كل جزء على حدة.",
+                 "Split the book into parts (for example chapters) and upload each part."),
+                ("اضغط الملف أو أعد تصديره بجودة أقل ثم أعد المحاولة.",
+                 "Compress the file or re-export it at lower quality, then retry."),
+            ],
+        )
