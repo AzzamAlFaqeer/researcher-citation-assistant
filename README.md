@@ -29,11 +29,17 @@ Graduate students and anyone writing cited research. Quotes are never paraphrase
 
 لقطات من نسخة الويب التجريبية مع بيانات عينة (ملف عينة اصطناعي مولّد محلياً) / Web demo with sample data (a locally generated synthetic sample PDF):
 
-| | |
+| الرئيسية / Home | بعد الرفع / After upload |
 |---|---|
-| ![home](docs/screenshots/01-home.png) | ![uploaded](docs/screenshots/02-uploaded.png) |
-| ![results EN](docs/screenshots/03-results-en.png) | ![APA](docs/screenshots/04-apa-en.png) |
-| ![results AR](docs/screenshots/05-results-ar.png) | ![polite error](docs/screenshots/06-error-noresults.png) |
+| ![Home screen with the empty state](docs/screenshots/01-home.png) | ![Library after uploading the sample PDF](docs/screenshots/02-uploaded.png) |
+| النتائج بالإنجليزية / Results, English | مرجع APA / APA reference |
+| ![Verbatim quotes with page and paragraph, English](docs/screenshots/03-results-en.png) | ![APA reference and copy button](docs/screenshots/04-apa-en.png) |
+| النتائج بالعربية / Results, Arabic | خطأ مهذب / Polite error |
+| ![Verbatim quotes, Arabic](docs/screenshots/05-results-ar.png) | ![Apologetic error card with suggested fixes](docs/screenshots/06-error-noresults.png) |
+| صفحة الاقتباس، داكن / Quote page, dark | النتائج، داكن بالعربية / Results, dark |
+| ![Quote page in dark mode, English](docs/screenshots/07-quote-page-dark-en.png) | ![Results in dark mode](docs/screenshots/08-results-dark.png) |
+| داكن بالإنجليزية / Results, dark, English | الهاتف / Phone |
+| ![Results in dark mode, English UI](docs/screenshots/09-results-dark-en.png) | ![Phone-width layout with search first](docs/screenshots/10-phone-results.png) |
 
 توليد اللقطات آلياً / Regenerate with: `flutter build web --release --no-wasm-dry-run` then `python scripts/capture_screenshots.py`, or run the manual **Screenshots** GitHub Actions workflow and download the artifact.
 
