@@ -17,9 +17,13 @@ class FakeApi implements Api {
   @override
   Future<List<DocumentInfo>> listDocuments() async => docs;
 
+  final List<UploadJob> jobScript = [];
+
   @override
-  Future<DocumentInfo> uploadPdf(String filename, List<int> bytes) async =>
-      DocumentInfo(file: filename, pages: 4, chunks: 4, ocrPages: 0);
+  Future<String> startUpload(String filename, List<int> bytes) async => 'job1';
+
+  @override
+  Future<UploadJob> uploadStatus(String jobId) async => jobScript.removeAt(0);
 
   @override
   Future<AskResult> ask(String question) async {
@@ -89,5 +93,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('نعتذر'), findsOneWidget);
     expect(find.textContaining('أعد صياغة السؤال'), findsOneWidget);
+  });
+
+  test('uploadAndWait reports progress and returns the report', () async {
+    final api = FakeApi();
+    api.jobScript.addAll([
+      UploadJob(status: 'queued', page: 0, total: 0),
+      UploadJob(status: 'running', page: 3, total: 10),
+      UploadJob(
+          status: 'done',
+          page: 10,
+          total: 10,
+          report: DocumentInfo(file: 'a.pdf', pages: 10, chunks: 9, ocrPages: 10)),
+    ]);
+    final seen = <String>[];
+    final doc = await uploadAndWait(api, 'a.pdf', [1],
+        pollInterval: Duration.zero,
+        onProgress: (p, t) => seen.add('$p/$t'));
+    expect(doc.file, 'a.pdf');
+    expect(seen, ['0/0', '3/10']);
+  });
+
+  test('uploadAndWait throws the polite server error', () async {
+    final api = FakeApi();
+    api.jobScript.add(UploadJob(
+      status: 'error',
+      page: 0,
+      total: 0,
+      error: ApiError(ar: 'نعتذر منك. ملف تالف.', en: 'bad', suggestionsAr: const ['أعد التنزيل.']),
+    ));
+    expect(
+      () => uploadAndWait(api, 'b.pdf', [1], pollInterval: Duration.zero),
+      throwsA(isA<ApiError>()),
+    );
   });
 }
