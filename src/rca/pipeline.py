@@ -64,7 +64,8 @@ class Assistant:
     """Minimal-choice API: add_document() then ask(). Sane defaults only."""
 
     def __init__(self, embedder=None, allow_ocr=True, ocr_lang="auto", prefer_ml=True,
-                 reranker=None, rerank_candidates=20, rerank_ratio=1.5):
+                 reranker=None, rerank_candidates=20, rerank_ratio=1.5,
+                 rel_drop=0.5):
         self.notices = []
         if embedder is None:
             embedder, notice = make_embedder(prefer_ml=prefer_ml)
@@ -73,7 +74,8 @@ class Assistant:
         self.embedder = embedder
         self.reranker = reranker  # optional semantic re-ranker (e.g. STEmbedder)
         self.rerank_candidates = rerank_candidates
-        self.rerank_ratio = rerank_ratio  # BM25 lead below this ratio triggers rerank
+        self.rerank_ratio = rerank_ratio
+        self.rel_drop = rel_drop  # tail cut: drop results below rel_drop x previous
         if getattr(embedder, "sparse", False):
             self.index = LexicalIndex(embedder)
         else:
@@ -131,6 +133,24 @@ class Assistant:
         return IngestReport(file=name, pages=len(pages), ocr_pages=ocr_pages, chunks=len(chunks))
 
     @staticmethod
+    def _gap_cut(results, rel_drop):
+        """Drop the tail after the first sharp score fall.
+
+        A question about sleep should not return climate passages just
+        because they share a few words: when a result scores below
+        rel_drop times the previous result, it and everything after it
+        are unrelated padding. Gradual decays (near-tie pages) survive.
+        """
+        if not rel_drop or len(results) < 2:
+            return results
+        kept = [results[0]]
+        for chunk, score in results[1:]:
+            if score < rel_drop * kept[-1][1]:
+                break
+            kept.append((chunk, score))
+        return kept
+
+    @staticmethod
     def _dedup(results, top_k):
         """Drop repeated passages (same file, page and text), keep ranking."""
         seen = set()
@@ -161,6 +181,7 @@ class Assistant:
         if self.reranker and self._lexical_uncertain(results):
             results = self._rerank(question, results)
         results = self._dedup(results, top_k)
+        results = self._gap_cut(results, self.rel_drop)
         quotes = [
             Quote(
                 text=chunk.text,
