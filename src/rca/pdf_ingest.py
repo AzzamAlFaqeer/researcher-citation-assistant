@@ -32,8 +32,10 @@ def _paragraphs_from_page(page):
     return paragraphs
 
 
-def extract_pages(path, allow_ocr=True, ocr_lang="auto"):
-    """Return (pages, metadata) for a PDF, or raise a polite RCAError."""
+def extract_pages(path, allow_ocr=True, ocr_lang="auto", progress=None):
+    """Return (pages, metadata) for a PDF, or raise a polite RCAError.
+
+    progress(done, total), if given, is called after every page."""
     pdf_path = Path(path)
     if pdf_path.suffix.lower() != ".pdf":
         raise UnsupportedFileTypeError(pdf_path.name)
@@ -47,6 +49,9 @@ def extract_pages(path, allow_ocr=True, ocr_lang="auto"):
         metadata = dict(doc.metadata or {})
         pages = []
         chosen_lang = None
+        total = len(doc)
+        if progress:
+            progress(0, total)
         for i, page in enumerate(doc):
             paragraphs = _paragraphs_from_page(page)
             method = "text"
@@ -60,6 +65,8 @@ def extract_pages(path, allow_ocr=True, ocr_lang="auto"):
                 if paragraphs:
                     method = "ocr"
             pages.append(PageText(pdf_path.name, i + 1, paragraphs, method))
+            if progress:
+                progress(i + 1, total)
     if not any(pg.paragraphs for pg in pages):
         raise NoTextNoOCRError(pdf_path.name, len(pages), ocr.available(), allow_ocr)
     return pages, metadata

@@ -20,6 +20,8 @@ import os
 import shutil
 import tempfile
 import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -73,6 +75,8 @@ class Library:
     def __init__(self, data_dir=DATA_DIR, prefer_ml=PREFER_ML, allow_ocr=ALLOW_OCR,
                  max_upload_mb=MAX_UPLOAD_MB):
         self.max_upload_mb = max_upload_mb
+        self.jobs = {}
+        self._pool = ThreadPoolExecutor(max_workers=1)  # one ingest at a time
         self.data_dir = Path(data_dir)
         self.uploads = self.data_dir / "uploads"
         self.uploads.mkdir(parents=True, exist_ok=True)
@@ -154,6 +158,64 @@ class Library:
             self._save()
         return report
 
+    # ---- background ingest -------------------------------------------------
+    # The slow part (extraction, OCR) runs outside the library lock, so
+    # questions keep working while a big scanned book is processed. The
+    # file is staged outside uploads/ until it is indexed, so a delete
+    # during ingest cannot re-index (and block on) a half-processed file.
+
+    def start_job(self, filename, data: bytes):
+        safe_name = Path(filename).name or "document.pdf"
+        if not safe_name.lower().endswith(".pdf"):
+            safe_name += ".pdf"
+        if len(data) > self.max_upload_mb * 1024 * 1024:
+            raise FileTooLargeError(safe_name, self.max_upload_mb)
+        final = self.uploads / safe_name
+        n = 1
+        while final.exists() and final.read_bytes() != data:
+            final = self.uploads / f"{final.stem}-{n}{final.suffix}"
+            n += 1
+        job_id = uuid.uuid4().hex[:12]
+        staged_dir = self.data_dir / "incoming" / job_id
+        staged_dir.mkdir(parents=True, exist_ok=True)
+        staged = staged_dir / final.name
+        staged.write_bytes(data)
+        self.jobs[job_id] = {
+            "job_id": job_id, "status": "queued", "filename": final.name,
+            "page": 0, "total": 0,
+        }
+        self._pool.submit(self._run_job, job_id, staged, final)
+        return job_id
+
+    def _run_job(self, job_id, staged, final):
+        job = self.jobs[job_id]
+
+        def progress(done, total):
+            job["page"], job["total"] = done, total
+
+        job["status"] = "running"
+        try:
+            prepared = self.assistant.prepare_document(staged, progress=progress)
+            with self.lock:
+                shutil.move(str(staged), str(final))
+                report = self.assistant.commit_document(prepared)
+                docs = [d for d in self.meta.get("documents", []) if d["file"] != report.file]
+                docs.append(report.__dict__)
+                self.meta["documents"] = docs
+                self._save()
+            job.update(status="done", report=report.__dict__)
+        except RCAError as err:
+            job.update(status="error", error=_error_payload(err))
+        except Exception:
+            job.update(status="error", error={
+                "ar": "نعتذر منك. حدث خطأ غير متوقع أثناء معالجة الملف.",
+                "en": "We are sorry. An unexpected error occurred while processing the file.",
+                "suggestions_ar": ["أعد رفع الملف، وجرّب نسخة أخرى منه إن تكرر الخطأ."],
+                "suggestions_en": ["Upload the file again, and try another copy if it repeats."],
+            })
+        finally:
+            shutil.rmtree(staged.parent, ignore_errors=True)
+
     def delete_pdf(self, filename):
         target = self.uploads / Path(filename).name
         if not target.exists():
@@ -202,6 +264,29 @@ def create_app(library=None):
         except RCAError as err:
             raise HTTPException(status_code=422, detail=_error_payload(err))
         return {"report": report.__dict__, "engine": lib.engine}
+
+    @app.post("/documents/jobs", status_code=202)
+    def upload_job(file: UploadFile = File(...)):
+        limit = int(lib.max_upload_mb * 1024 * 1024)
+        data = file.file.read(limit + 1)
+        try:
+            job_id = lib.start_job(file.filename or "document.pdf", data)
+        except FileTooLargeError as err:
+            raise HTTPException(status_code=413, detail=_error_payload(err))
+        return {"job_id": job_id}
+
+    @app.get("/documents/jobs/{job_id}")
+    def job_status(job_id: str):
+        job = lib.jobs.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail={
+                "ar": "نعتذر منك. لم نجد مهمة الرفع هذه.",
+                "en": "We are sorry. That upload job was not found.",
+                "suggestions_ar": ["أعد رفع الملف."], "suggestions_en": ["Upload the file again."]})
+        out = dict(job)
+        if out["status"] == "done":
+            out["engine"] = lib.engine
+        return out
 
     @app.delete("/documents/{filename}")
     def delete(filename: str):

@@ -121,16 +121,27 @@ class Assistant:
         order = np.argsort(-rrf)
         return [(results[int(i)][0], float(rrf[i])) for i in order]
 
-    def add_document(self, path):
-        pages, metadata = extract_pages(path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang)
-        chunks = chunk_pages(pages)
+    def prepare_document(self, path, progress=None):
+        """Slow, read-only half of ingestion (extraction + OCR + chunking).
+
+        Safe to run outside any lock; nothing is added to the index yet.
+        """
+        pages, metadata = extract_pages(
+            path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang, progress=progress)
+        return Path(path).name, pages, metadata, chunk_pages(pages)
+
+    def commit_document(self, prepared):
+        """Fast half: add the prepared chunks to the index."""
+        name, pages, metadata, chunks = prepared
         self.index.add(chunks)
-        name = Path(path).name
         self.references[name] = apa_reference(metadata, name)
         ocr_pages = sum(1 for pg in pages if pg.method == "ocr")
         if ocr_pages:
             self.notices.append(tuple(s.format(n=ocr_pages) for s in NOTICE_OCR_USED))
         return IngestReport(file=name, pages=len(pages), ocr_pages=ocr_pages, chunks=len(chunks))
+
+    def add_document(self, path):
+        return self.commit_document(self.prepare_document(path))
 
     @staticmethod
     def _gap_cut(results, rel_drop):
