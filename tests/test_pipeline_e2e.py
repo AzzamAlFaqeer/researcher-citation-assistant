@@ -126,3 +126,40 @@ def test_sample_paragraph_content_is_synthetic():
     assert len(EN_PAGES) == 4
     assert all(len(page) == 2 for page in EN_PAGES)
     assert len(AR_PAGE) == 2
+
+
+class _FlipReranker:
+    """Deterministic reranker double: ranks candidates by text length."""
+
+    name = "flip"
+
+    def embed_query(self, texts):
+        import numpy as np
+        return np.ones((len(texts), 1), dtype=np.float32)
+
+    def embed_documents(self, texts):
+        import numpy as np
+        return np.array([[float(len(t))] for t in texts], dtype=np.float32)
+
+
+def test_hybrid_rerank_reorders_candidates(tmp_path):
+    pdf = tmp_path / "sample.pdf"
+    create_sample_pdf(pdf, include_arabic=False)
+    assistant = Assistant(prefer_ml=False, reranker=_FlipReranker(), rerank_candidates=5)
+    assistant.add_document(pdf)
+
+    plain = Assistant(prefer_ml=False)
+    plain.add_document(pdf)
+    plain_order = [q.text for q in plain.ask("sleep memory consolidation", top_k=3).quotes]
+    hybrid = assistant.ask("sleep memory consolidation", top_k=3)
+
+    assert hybrid.quotes  # still answered
+    # reranked by length descending, so the longest candidate leads
+    lengths = [len(q.text) for q in hybrid.quotes]
+    assert lengths == sorted(lengths, reverse=True)
+    # junk rejection survives reranking: the lexical gate runs first
+    import pytest
+    from rca import NoRelevantPassagesError
+    with pytest.raises(NoRelevantPassagesError):
+        assistant.ask("zzqqxx vvwwuu")
+    assert plain_order[0] != ""  # sanity
