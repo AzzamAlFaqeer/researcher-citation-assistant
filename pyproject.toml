@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "researcher-citation-assistant"
+version = "0.1.0"
+description = "Upload a book or paper (PDF, Arabic/English, text or scanned), ask a research question, get verbatim quotes with page and paragraph, APA references, and a clearly marked machine explanation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
