@@ -82,3 +82,11 @@ Planned fix (batch 3): hybrid retrieval: BM25 whole-word gate + BM25 candidates,
 - Per-book query latency grows with corpus size (20ms at 1343 pages); fine for a researcher's library, revisit with indexing if a user loads hundreds of books.
 
 Reproduce: `python scripts/benchmark.py make-corpus --out bench_output/corpus` then `python scripts/benchmark.py run --corpus bench_output/corpus --engine keyword`.
+
+## Round 8 (batch 8), all literal
+
+- Changes under test: dedup of identical passages, tail cut after a sharp score fall (rel_drop 0.5), rarity-weighted extractive explanation, real Arabic book (Ibn Khaldun, 169 pages, OCR text of an 1858 scan) added to the corpus.
+- Lexical, non-scan docs (7 docs, 56 questions): top1 8/8 and top3 8/8 on every doc including muqaddima_ar; junk 3/3.
+- Scans must be benchmarked on their own (`--only scan_en_noisy`): in a combined run the scan competes with its own source book in one index (same text, different page numbers), which scored scan_ar_noisy 0/8. That was a benchmark artifact, not an engine regression. Separate runs: scan_en_noisy top1 8/8 top3 8/8 (build 253.9s, peak 309.9MB); scan_ar_noisy top1 5/8 top3 8/8 (build 151.3s, peak 254.9MB); junk 3/3 both. (Batch 5 run had scan_ar top1 6/8; one question moved, OCR run-to-run noise or the dedup/tail cut, not isolated.)
+- Gated hybrid (BM25 + e5 RRF, rerank only if leader < 1.5x runner-up), plain questions, 7 non-scan docs: top1 0.804 overall (P&P 6/8, Moby 7/8, Tale 7/8, Candide 8/8, Faust 4/8, arabic_synthetic 5/8, muqaddima 8/8), top3 mostly 7/8, junk 3/3, about 0.5 to 4.2 s per query, peak 1387MB. Still below lexical (all 8/8): the gate reduces the hybrid damage but does not remove it, so hybrid stays opt-in.
+- Paraphrase set now 20 questions (5 Arabic added on arabic_synthetic; muqaddima has none). Keyword: top1 3/20 (0.15), top3 7/20 (0.35). Hybrid: top1 4/20 (0.2), top3 8/20 (0.4). On the 15 English/FR/DE questions: keyword top1 2/15 top3 7/15, hybrid top1 4/15 top3 8/15. The batch-6 figure (hybrid 7/15) came from the ungated version; the gate gives up most of that gain. Arabic paraphrase: 0/5 for both engines (synthetic template book, so few semantic cues).

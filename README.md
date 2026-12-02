@@ -58,11 +58,11 @@ Full methodology and all rounds in [BENCHMARKS.md](BENCHMARKS.md). Highlights (a
 
 - **6 كتب، 1343 صفحة** (إنجليزي وفرنسي وألماني وعربي)، 48 سؤالاً: **top1 = 1.0، top3 = 1.0**، رفض الأسئلة العشوائية 3/3، بناء الفهرس 5.9 ثانية، ذروة ذاكرة 240MB.
 - **ممسوح إنجليزي** (30 صفحة صاخبة): top1 8/8، top3 8/8. **ممسوح عربي** (12 صفحة): top1 6/8، top3 8/8 — والإخفاقات الباقية كلمات أفسدها OCR بأكثر من حرف.
-- **أسئلة مُعاد صياغتها** (بلا كلمات مشتركة): المعجمي top1 3/15 مقابل الدمج الدلالي 7/15 — لكن الدمج يكلف ~4.2 ثانية للسؤال و~1.5GB ذاكرة، لذلك هو اختياري ومُبوّب.
+- **أسئلة مُعاد صياغتها** (بلا كلمات مشتركة): المعجمي top1 2/15 مقابل الدمج الدلالي المبوّب 4/15 — لكن الدمج يكلف ~4.2 ثانية للسؤال و~1.5GB ذاكرة، لذلك هو اختياري ومُبوّب.
 
 - 6 books, 1343 pages (EN/FR/DE/AR), 48 questions: top1 1.0, top3 1.0, junk rejected 3/3, index build 5.9s, peak 240MB.
 - Noisy English scan (30 pages): top1 8/8. Noisy Arabic scan (12 pages): top1 6/8, top3 8/8; remaining misses are words corrupted by more than one character.
-- Paraphrase questions: lexical top1 3/15 vs gated hybrid 7/15, but hybrid costs ~4.2s/query and ~1.5GB RAM, so it is opt-in.
+- Paraphrase questions: lexical top1 2/15 vs gated hybrid 4/15 (EN/FR/DE), but hybrid costs ~4.2s/query and ~1.5GB RAM, so it is opt-in.
 
 ## التشغيل / Run
 
@@ -120,17 +120,17 @@ When a page has no embedded text, it is rendered at 200 dpi and read with Tesser
 - الاقتباسات حرفية على مستوى الكلمات؛ فواصل الأسطر داخل الفقرة تُسوّى إلى مسافات (سلوك قارئات PDF المعتاد).
 - أرقام الفقرات تتبع كتل تخطيط الـPDF؛ في بعض الملفات العربية كل سطر ملفوف يظهر كتلة مستقلة، فيُقتبس بنطاق مثل «فقرة 1-7» بدل فقرة واحدة.
 - OCR العربية أضعف جزء: top1 6/8 على عينة ممسوحة اصطناعية؛ اقتباسات صفحات OCR موسومة وتُنصح مراجعتها مع صورة الصفحة.
-- المحرك المعجمي لا يفهم المرادفات: top1 3/15 على أسئلة معاد صياغتها؛ الوضع الدلالي أفضل (7/15) لكنه يحتاج ~1.5GB ذاكرة ونموذجاً يُنزّل عند أول استخدام.
+- المحرك المعجمي لا يفهم المرادفات: top1 2/15 على أسئلة معاد صياغتها؛ الوضع الدلالي المبوّب أفضل قليلاً (4/15) لكنه يحتاج ~1.5GB ذاكرة ونموذجاً يُنزّل عند أول استخدام.
 - المرجع بصيغة APA مبسطة: مؤلف وعنوان وسنة من بيانات PDF الوصفية؛ بيانات الناشر غير متوفرة عادة في PDF.
 - لم تُختبر نسخة الجوال (APK) على جهاز حقيقي بعد، ولا OCR العربية على مسح ضوئي حقيقي غير اصطناعي.
 
-Quotes are verbatim at the word level (line breaks inside a paragraph are normalized to spaces). Paragraph numbers follow PDF layout blocks; in some Arabic PDFs each wrapped line is its own block, so a quote may cite a range like 'paragraph 1-7'. Arabic OCR is the weakest part (top1 6/8 on the synthetic scan), so OCR quotes are flagged. The lexical engine does not know synonyms (top1 3/15 on paraphrases; the opt-in semantic mode reaches 7/15). APA references are simplified (author, title, year from PDF metadata). The Android APK has not been tested on a real device yet, and Arabic OCR has not been validated on real-world scans.
+Quotes are verbatim at the word level (line breaks inside a paragraph are normalized to spaces). Paragraph numbers follow PDF layout blocks; in some Arabic PDFs each wrapped line is its own block, so a quote may cite a range like 'paragraph 1-7'. Arabic OCR is the weakest part (top1 6/8 on the synthetic scan), so OCR quotes are flagged. The lexical engine does not know synonyms (top1 2/15 on paraphrases; the opt-in semantic mode reaches 4/15). APA references are simplified (author, title, year from PDF metadata). The Android APK has not been tested on a real device yet, and Arabic OCR has not been validated on real-world scans.
 
 ## التطوير / Development
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests -q                 # 64 tests, offline and deterministic
+python -m pytest tests -q                 # 69 tests, offline and deterministic
 cd flutter_app && flutter analyze && flutter test
 ```
 
@@ -154,7 +154,7 @@ src/rca/
   errors.py             bilingual apologetic errors with suggested fixes
   sample.py             synthetic sample PDF generator (EN + Arabic via Amiri)
   cli.py                demo / ask commands
-tests/                  offline pytest suite (64 tests)
+tests/                  offline pytest suite (69 tests)
 scripts/benchmark.py    corpus builder + page-hit-rate benchmark (see BENCHMARKS.md)
 scripts/capture_screenshots.py   Playwright harness that produces docs/screenshots/
 assets/fonts/           Amiri-Regular.ttf (OFL), used for the Arabic sample page
