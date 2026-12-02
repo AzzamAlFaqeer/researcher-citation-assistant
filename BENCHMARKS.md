@@ -66,6 +66,13 @@ Planned fix (batch 3): hybrid retrieval: BM25 whole-word gate + BM25 candidates,
 - Full lexical run after all changes (6 books, 48 questions): top1 1.0, top3 1.0, junk 3/3, build 5.9s, peak 240MB. Exact path unchanged by fuzzy.
 - Scans with fuzzy on: scan_en_noisy top1 8/8 top3 8/8 (build 243.2s); scan_ar_noisy top1 6/8 top3 8/8 (build 135.0s), junk 3/3, peak 354MB. Fuzzy lifted scan_ar from top1 5/8 / top3 7/8.
 
+## Round 7 (batch 6), hybrid on plain questions, all literal
+
+- Hybrid with pure e5 re-sort on the 48 plain keyword questions: top1 0.271, top3 0.542, junk 3/3, peak 1567MB. Far worse than lexical alone (1.0).
+- Hybrid with reciprocal-rank fusion (BM25 + e5): top1 0.604 (P&P 5/8, Moby 5/8, Tale 4/8, Candide 7/8, Faust 3/8, Arabic 5/8). Still below lexical 1.0.
+- Fix applied: rerank only when the BM25 leader is not clearly ahead (leader < 1.5x runner-up). Unit-tested with a recording reranker. NOT yet benchmarked: the plain and paraphrase hybrid runs with this gate did not finish in this session.
+- Real Arabic book added to the corpus definition (Ibn Khaldun, Prolegomenes, 1858, archive.org OCR text, text downloaded locally). NOT yet rendered or benchmarked.
+
 ## Known gaps (next rounds)
 
 - arabic_synthetic top1 2/8 is a corpus artifact: template paragraphs repeat the same 6 keywords across a topic, so pages within a topic are near-identical and page-level disambiguation is ill-posed. The generator needs per-paragraph rare words. top3 6/8 reflects the near-ties.
