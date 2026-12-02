@@ -68,6 +68,27 @@ def pick_language(pix):
     return best[1] if best[0] > 0 else installed[0]
 
 
+def pick_language_multi(pixes):
+    """Choose one OCR language for a whole document from several pages.
+
+    Judging by the first page alone fails on real books: a Latin-script
+    cover or title page made a 421-page Arabic book be read as English.
+    Scores add up over pages spread through the book.
+    """
+    import pytesseract
+
+    try:
+        installed = [l for l in pytesseract.get_languages() if l != "osd"]
+    except Exception:
+        return None
+    if len(installed) <= 1:
+        return installed[0] if installed else None
+    imgs = [_image(p) for p in pixes]
+    scored = [(sum(_score(img, lang) for img in imgs), lang) for lang in installed[:4]]
+    best = max(scored)
+    return best[1] if best[0] > 0 else installed[0]
+
+
 def pixmap_to_text(pix, lang="auto"):
     """OCR one rendered PDF page (a fitz.Pixmap). Returns '' on failure.
 

@@ -32,6 +32,20 @@ def _paragraphs_from_page(page):
     return paragraphs
 
 
+def _detect_ocr_language(doc, samples=5):
+    """Pick the OCR language from pages spread through the whole book.
+
+    Only pages without embedded text count. A cover in another script must
+    not decide the language of the whole book.
+    """
+    total = len(doc)
+    idx = sorted({round(i * (total - 1) / max(samples - 1, 1)) for i in range(min(samples, total))})
+    pixes = [doc[i].get_pixmap(dpi=150) for i in idx if not doc[i].get_text("text").strip()]
+    if not pixes:
+        return None
+    return ocr.pick_language_multi(pixes)
+
+
 def extract_pages(path, allow_ocr=True, ocr_lang="auto", progress=None):
     """Return (pages, metadata) for a PDF, or raise a polite RCAError.
 
@@ -58,7 +72,7 @@ def extract_pages(path, allow_ocr=True, ocr_lang="auto", progress=None):
             if not paragraphs and allow_ocr and ocr.available():
                 pix = page.get_pixmap(dpi=200)
                 if ocr_lang == "auto" and chosen_lang is None:
-                    chosen_lang = ocr.pick_language(pix) or "eng"
+                    chosen_lang = _detect_ocr_language(doc) or "eng"
                 text = ocr.pixmap_to_text(
                     pix, lang=chosen_lang if ocr_lang == "auto" else ocr_lang)
                 paragraphs = split_paragraphs(text)
