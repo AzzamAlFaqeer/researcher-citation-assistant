@@ -52,3 +52,25 @@ def test_make_embedder_offline_path_gives_no_notice():
     embedder, notice = make_embedder(prefer_ml=False)
     assert embedder.name == "keyword-v3"
     assert notice is None
+
+
+def test_arabic_diacritics_and_alef_variants_match():
+    from rca.embeddings import normalize_text
+    assert normalize_text("الْعِلْمُ") == normalize_text("العلم")
+    assert normalize_text("أحمد إبراهيم") == normalize_text("احمد ابراهيم")
+    assert normalize_text("مصطفى") == normalize_text("مصطفي")
+
+
+def test_undiacritized_query_finds_diacritized_passage():
+    from rca.chunking import chunk_pages
+    from rca.embeddings import KeywordEmbedder
+    from rca.index import VectorIndex
+    from rca.types import PageText
+    pages = [
+        PageText("a.pdf", 1, ["أَهَمِّيَّةُ الْعِلْمِ فِي بِنَاءِ الْحَضَارَةِ الإسلامية"]),
+        PageText("b.pdf", 1, ["حصاد القمح وصيانة الجرارات الزراعية"]),
+    ]
+    idx = VectorIndex(KeywordEmbedder())
+    idx.add(chunk_pages(pages, max_words=100))
+    res = idx.search("العلم والحضارة الاسلامية", top_k=2)
+    assert res and res[0][0].file == "a.pdf"
