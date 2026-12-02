@@ -1,0 +1,43 @@
+name: Screenshots
+
+# Manual only: builds the web app, runs the API with the bundled synthetic
+# sample PDF, drives the UI with Playwright and uploads the screenshots as
+# an artifact. Commit the images you keep under docs/screenshots/ with
+# "[skip ci]" in the message so this does not trigger CI.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Install Python dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Build the web app
+        run: flutter build web --release --no-wasm-dry-run
+        working-directory: flutter_app
+
+      - name: Capture screenshots
+        run: python scripts/capture_screenshots.py --out docs/screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: docs/screenshots/*.png
