@@ -83,3 +83,29 @@ def test_extract_pages_auto_ocr_on_image_only_pdf(tmp_path):
     assert pages[0].method == "ocr"
     joined = " ".join(pages[0].paragraphs)
     assert "language" in joined or "extraction" in joined
+
+
+def test_language_is_detected_from_pages_spread_through_the_book(monkeypatch, tmp_path):
+    # Regression: the language used to come from the first page only, so a
+    # Latin-script cover made a whole Arabic book be OCR'd as English.
+    import pymupdf
+    from rca import ocr, pdf_ingest
+
+    doc = pymupdf.open()
+    for _ in range(12):
+        doc.new_page(width=200, height=200)  # no text layer: forces OCR path
+    path = tmp_path / "scan.pdf"
+    doc.save(str(path))
+    seen = {}
+
+    def fake_multi(pixes):
+        seen["n"] = len(pixes)
+        return "ara"
+
+    used = []
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "pick_language_multi", fake_multi)
+    monkeypatch.setattr(ocr, "pixmap_to_text", lambda pix, lang="auto": used.append(lang) or "نص عربي كاف للاختبار هنا")
+    pdf_ingest.extract_pages(path, allow_ocr=True, ocr_lang="auto")
+    assert seen["n"] == 5
+    assert set(used) == {"ara"} and len(used) == 12
