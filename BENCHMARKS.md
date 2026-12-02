@@ -95,3 +95,12 @@ Reproduce: `python scripts/benchmark.py make-corpus --out bench_output/corpus` t
 
 - Arabic matching normalization (diacritics, tatweel, alef variants, alef maqsura). Found by inspection: Python's `\w` does not match Arabic diacritics, so a vowelled word like الْعِلْمُ was tokenized into single letters (`['ال','ع','ل','م']`) and could never match an unvowelled query. Quotes keep the original text.
 - Regression run, lexical, 7 non-scan docs, 56 questions: top1 1.0, top3 1.0, junk 3/3 (same as before). The corpora have no diacritics, so this benchmark does not measure the gain; it is covered by unit tests (71 pass).
+
+## Round 10 (batch 12): a real scan, all literal
+
+Input: archive.org item AAlexandrina-028220, Ibn Khaldun, Prolegomenes (de Slane, Paris 1858), public domain, image-only scan of 421 pages. The engine OCRs 25 scan pages itself (tesseract ara). Gold comes from archive.org's own OCR text layer (a different OCR engine, page-aligned, stored in visual order, so each word is reversed back). A question is the rarest words of a page in that layer; a hit means our OCR of the scan retrieves that page. Script: `scripts/real_scan_check.py`.
+
+- Sample A (pages 41, 45, ... 137; 5-word questions): 25 pages OCR'd in 102.8s on 2 shared CPUs, 25 questions, top1 25/25, top3 25/25, 0 refused.
+- Sample B (pages 201, 208, ... 369; 3-word questions): build 105.5s, top1 20/25, top3 20/25, 5 refused. The 5 refused questions are built from rare words that are themselves reference-OCR garbage (for example a token like ويظهرعليما), so no engine could match them; every question that was answered was answered correctly (20/20).
+- Finding that came from the real input: the reference OCR (and real printed Arabic OCR in general) uses Persian letter forms (ی ک ھ ہ). normalize_text now folds them to ي ك ه, so a normal keyboard query matches. Unit tested.
+- Caveats: gold and engine are both OCR, so this measures retrieval robustness to real OCR noise, not text accuracy; one book, one print style (1858 Paris edition); words chosen as df==1 inside a 25-page sample, which is easier than a 421-page library.

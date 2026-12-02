@@ -130,7 +130,7 @@ Quotes are verbatim at the word level (line breaks inside a paragraph are normal
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests -q                 # 77 tests, offline and deterministic
+python -m pytest tests -q                 # 78 tests, offline and deterministic
 cd flutter_app && flutter analyze && flutter test
 ```
 
@@ -154,7 +154,7 @@ src/rca/
   errors.py             bilingual apologetic errors with suggested fixes
   sample.py             synthetic sample PDF generator (EN + Arabic via Amiri)
   cli.py                demo / ask commands
-tests/                  offline pytest suite (77 tests)
+tests/                  offline pytest suite (78 tests)
 scripts/benchmark.py    corpus builder + page-hit-rate benchmark (see BENCHMARKS.md)
 scripts/capture_screenshots.py   Playwright harness that produces docs/screenshots/
 assets/fonts/           Amiri-Regular.ttf (OFL), used for the Arabic sample page
