@@ -119,6 +119,24 @@ class IdTokens extends ThemeExtension<IdTokens> {
 
 /// Spacing, radii and durations shared by every screen.
 class IdMetrics {
+  /// One spacing scale: 4, 8, 12, 16, 24, 32. Use these and nothing else.
+  static const double s1 = 4, s2 = 8, s3 = 12, s4 = 16, s5 = 24, s6 = 32;
+
+  /// Minimum size of anything the user taps.
+  static const double touchTarget = 48;
+
+  /// Layout classes by window width: compact phones (under 600), medium
+  /// tablets in portrait (600 to 899), expanded tablets in landscape and
+  /// small desktops (900 to 1199), large desktops (1200 and up).
+  static const double mediumBreakpoint = 600;
+  static const double largeBreakpoint = 1200;
+  static const double narrowHeaderWidth = 440;
+
+  static double sidebarWidth(double w) => w >= largeBreakpoint ? 340 : 296;
+  static double pagePadding(double w) => w < 400
+      ? s4
+      : (w < mediumBreakpoint ? s5 : (w < wideBreakpoint ? 32 : 40));
+
   static const double radius = 14;
   static const double radiusSmall = 9;
   static const double gap = 16;

@@ -95,7 +95,7 @@ class Panel extends StatelessWidget {
   const Panel({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(16),
     this.color,
     this.borderColor,
     this.radius,
@@ -175,7 +175,7 @@ class Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
@@ -185,14 +185,16 @@ class Pill extends StatelessWidget {
         children: [
           if (icon != null) ...[
             IdIconView(icon!, size: 14, color: foreground, stroke: 1.8),
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
           ],
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: foreground,
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: foreground,
+              ),
             ),
           ),
         ],
@@ -230,10 +232,10 @@ class IconAction extends StatelessWidget {
         child: ExcludeSemantics(
           child: InkResponse(
             onTap: onPressed,
-            radius: 22,
+            radius: 24,
             child: Container(
-              width: 40,
-              height: 40,
+              width: IdMetrics.touchTarget,
+              height: IdMetrics.touchTarget,
               alignment: Alignment.center,
               child: IdIconView(
                 icon,
@@ -271,7 +273,7 @@ class SectionTitle extends StatelessWidget {
     return Row(
       children: [
         IdIconView(icon, size: 20, color: color ?? t.primary),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
         ?trailing,
       ],
