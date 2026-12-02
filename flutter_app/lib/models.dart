@@ -118,3 +118,32 @@ class ApiError implements Exception {
         ],
       );
 }
+
+/// State of a background ingest job on the server.
+class UploadJob {
+  final String status; // queued | running | done | error
+  final int page;
+  final int total;
+  final DocumentInfo? report;
+  final ApiError? error;
+
+  UploadJob({
+    required this.status,
+    required this.page,
+    required this.total,
+    this.report,
+    this.error,
+  });
+
+  factory UploadJob.fromJson(Map<String, dynamic> json) => UploadJob(
+        status: json['status'] as String,
+        page: (json['page'] as int?) ?? 0,
+        total: (json['total'] as int?) ?? 0,
+        report: json['report'] == null
+            ? null
+            : DocumentInfo.fromJson(json['report'] as Map<String, dynamic>),
+        error: json['error'] == null
+            ? null
+            : ApiError.fromJson(json['error'] as Map<String, dynamic>),
+      );
+}

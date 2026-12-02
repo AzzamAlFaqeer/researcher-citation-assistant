@@ -42,6 +42,9 @@ class _HomePageState extends State<HomePage> {
   AskResult? _result;
   ApiError? _error;
   bool _busy = false;
+  bool _uploading = false;
+  int _page = 0;
+  int _total = 0;
   String _engine = '';
 
   @override
@@ -82,16 +85,30 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     setState(() {
-      _busy = true;
+      _uploading = true;
+      _page = 0;
+      _total = 0;
       _error = null;
     });
     try {
-      await widget.api.uploadPdf(file.name, bytes);
+      await uploadAndWait(
+        widget.api,
+        file.name,
+        bytes,
+        onProgress: (page, total) {
+          if (mounted) {
+            setState(() {
+              _page = page;
+              _total = total;
+            });
+          }
+        },
+      );
       await _refresh();
     } on ApiError catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     } finally {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _uploading = false);
     }
   }
 
@@ -145,7 +162,7 @@ class _HomePageState extends State<HomePage> {
             Row(
               children: [
                 FilledButton.icon(
-                  onPressed: _busy ? null : _upload,
+                  onPressed: (_busy || _uploading) ? null : _upload,
                   icon: const Icon(Icons.upload_file),
                   label: const Text('رفع PDF'),
                 ),
@@ -160,6 +177,24 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
+            if (_uploading)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LinearProgressIndicator(
+                        value: _total > 0 ? _page / _total : null),
+                    const SizedBox(height: 4),
+                    Text(
+                      _total > 0
+                          ? 'جارٍ معالجة الملف: صفحة $_page من $_total. يمكنك البحث في المستندات الحالية أثناء ذلك.'
+                          : 'جارٍ تجهيز الملف...',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
             if (_documents.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -171,7 +206,7 @@ class _HomePageState extends State<HomePage> {
                       InputChip(
                         label: Text(
                             '${doc.file} (${doc.pages} ص)'),
-                        onDeleted: _busy ? null : () => _delete(doc),
+                        onDeleted: (_busy || _uploading) ? null : () => _delete(doc),
                       ),
                   ],
                 ),

@@ -8,7 +8,8 @@ import 'models.dart';
 abstract class Api {
   Future<String> health();
   Future<List<DocumentInfo>> listDocuments();
-  Future<DocumentInfo> uploadPdf(String filename, List<int> bytes);
+  Future<String> startUpload(String filename, List<int> bytes);
+  Future<UploadJob> uploadStatus(String jobId);
   Future<AskResult> ask(String question);
   Future<void> deleteDocument(String file);
 }
@@ -71,17 +72,25 @@ class ApiClient implements Api {
       });
 
   @override
-  Future<DocumentInfo> uploadPdf(String filename, List<int> bytes) =>
+  Future<String> startUpload(String filename, List<int> bytes) =>
       _guard(() async {
         final request = http.MultipartRequest(
-            'POST', Uri.parse('$baseUrl/documents'))
+            'POST', Uri.parse('$baseUrl/documents/jobs'))
           ..files.add(
               http.MultipartFile.fromBytes('file', bytes, filename: filename));
         final streamed = await _client.send(request);
         final res = await http.Response.fromStream(streamed);
-        if (res.statusCode != 200) _fail(res);
+        if (res.statusCode != 202) _fail(res);
         final body = jsonDecode(utf8.decode(res.bodyBytes));
-        return DocumentInfo.fromJson(body['report'] as Map<String, dynamic>);
+        return body['job_id'] as String;
+      });
+
+  @override
+  Future<UploadJob> uploadStatus(String jobId) => _guard(() async {
+        final res = await _client.get(Uri.parse('$baseUrl/documents/jobs/$jobId'));
+        if (res.statusCode != 200) _fail(res);
+        return UploadJob.fromJson(
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
       });
 
   @override
@@ -102,4 +111,25 @@ class ApiClient implements Api {
             .delete(Uri.parse('$baseUrl/documents/${Uri.encodeComponent(file)}'));
         if (res.statusCode != 200) _fail(res);
       });
+}
+
+/// Uploads a PDF and waits for the server to finish processing it, reporting
+/// page progress. Throws the server's polite [ApiError] if processing fails.
+Future<DocumentInfo> uploadAndWait(
+  Api api,
+  String filename,
+  List<int> bytes, {
+  void Function(int page, int total)? onProgress,
+  Duration pollInterval = const Duration(seconds: 1),
+}) async {
+  final jobId = await api.startUpload(filename, bytes);
+  while (true) {
+    final job = await api.uploadStatus(jobId);
+    if (job.status == 'done' && job.report != null) return job.report!;
+    if (job.status == 'error') {
+      throw job.error ?? ApiError.unreachable();
+    }
+    onProgress?.call(job.page, job.total);
+    await Future<void>.delayed(pollInterval);
+  }
 }
