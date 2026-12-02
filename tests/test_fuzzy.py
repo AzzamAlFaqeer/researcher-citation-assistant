@@ -45,3 +45,41 @@ def test_within_one_edit():
     f = LexicalIndex._within_one_edit
     assert f("memory", "mamory") and f("memory", "memor") and f("memory", "memoryy")
     assert not f("memory", "mxmxrx") and not f("memory", "mem") and f("abc", "abc")
+
+
+def test_confident_lexical_leader_skips_semantic_rerank():
+    from rca import Assistant
+    from rca.types import Chunk
+    from rca.embeddings import KeywordEmbedder
+    from rca.index import LexicalIndex
+
+    class RecordingReranker:
+        name = "rec"
+        calls = 0
+
+        def embed_query(self, texts):
+            import numpy as np
+            self.calls += 1
+            return np.ones((len(texts), 1), dtype=np.float32)
+
+        def embed_documents(self, texts):
+            import numpy as np
+            return np.ones((len(texts), 1), dtype=np.float32)
+
+    rr = RecordingReranker()
+    a = Assistant(embedder=KeywordEmbedder(), reranker=rr, rerank_ratio=1.5)
+    a.index = LexicalIndex(a.embedder)
+    a.index.add([
+        Chunk("hippocampus consolidates declarative memory traces", "a.pdf", 1, 0, 0),
+        Chunk("the weather forecast predicts rain over the coast", "a.pdf", 2, 0, 0),
+    ])
+    res = a.index.search("hippocampus memory traces", top_k=5)
+    assert len(res) == 1  # only one chunk matches: lexical leader is unambiguous
+    a.ask("hippocampus memory traces")
+    assert rr.calls == 0  # semantic model never invoked
+    a.index.add([
+        Chunk("alpha beta gamma delta epsilon zeta eta theta iota", "b.pdf", 3, 0, 0),
+        Chunk("alpha beta gamma delta epsilon zeta eta theta iota", "b.pdf", 4, 0, 0),
+    ])
+    a.ask("alpha beta gamma")  # identical chunks: exact tie, rerank must fire
+    assert rr.calls > 0
