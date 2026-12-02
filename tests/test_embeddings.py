@@ -74,3 +74,10 @@ def test_undiacritized_query_finds_diacritized_passage():
     idx.add(chunk_pages(pages, max_words=100))
     res = idx.search("العلم والحضارة الاسلامية", top_k=2)
     assert res and res[0][0].file == "a.pdf"
+
+
+def test_persian_letter_forms_fold_to_arabic():
+    from rca.embeddings import normalize_text
+    assert normalize_text("كتاب") == normalize_text("کتاب")
+    assert normalize_text("حياة") == normalize_text("حیاة")
+    assert normalize_text("هذا") == normalize_text("ھذا")
