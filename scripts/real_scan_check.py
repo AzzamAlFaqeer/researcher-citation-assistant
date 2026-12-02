@@ -47,6 +47,9 @@ def main():
     ap.add_argument("--start", type=int, default=40)
     ap.add_argument("--step", type=int, default=4)
     ap.add_argument("--words", type=int, default=5)
+    ap.add_argument("--sample", type=int, default=0,
+                    help="ask questions for only N evenly spaced pages")
+    ap.add_argument("--save", help="save the built index here (pickle)")
     ap.add_argument("--out", default="/tmp/real_scan_sub.pdf")
     args = ap.parse_args()
 
@@ -65,7 +68,12 @@ def main():
         for w in set(ts):
             df[w] = df.get(w, 0) + 1
     questions = []
+    keep = None
+    if args.sample:
+        keep = {int(i * len(picks) / args.sample) for i in range(args.sample)}
     for i, ts in enumerate(toks):
+        if keep is not None and i not in keep:
+            continue
         rare = sorted(set(ts), key=lambda w: (df[w], -len(w)))[: args.words]
         if len(rare) >= 3 and df[rare[0]] == 1:
             questions.append({"page": i + 1, "question": " ".join(rare)})
@@ -74,6 +82,8 @@ def main():
     t0 = time.time()
     report = assistant.add_document(args.out)
     build = time.time() - t0
+    if args.save:
+        assistant.index.save(args.save)
     h1 = h3 = refused = 0
     rows = []
     for q in questions:
