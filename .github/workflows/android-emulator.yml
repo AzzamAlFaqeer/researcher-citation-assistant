@@ -30,6 +30,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift || true
+          sudo apt-get clean || true
+          df -h /
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,7 +74,7 @@ jobs:
           profile: ${{ matrix.profile }}
           ram-size: 3072M
           heap-size: 512M
-          disk-size: 6000M
+          disk-size: 3072M
           disable-animations: true
           force-avd-creation: true
           emulator-boot-timeout: 900
