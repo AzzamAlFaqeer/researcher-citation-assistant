@@ -28,7 +28,15 @@ NOTICE_FALLBACK_EMBEDDER = (
 
 
 class KeywordEmbedder:
-    name = "keyword-v2"
+    """Lexical embedder.
+
+    sparse=True: features are exact 64-bit hash ids with counts (used by
+    LexicalIndex: no collisions, no dense memory blowup). embed() keeps a
+    dense signed-hashing form for tests and small ad-hoc use.
+    """
+
+    name = "keyword-v3"
+    sparse = True
 
     def __init__(self, dim=8192):
         self.dim = dim
@@ -42,12 +50,46 @@ class KeywordEmbedder:
                     feats.extend(tok[i:i + n] for i in range(len(tok) - n + 1))
         return feats
 
+    def _hash(self, feat):
+        digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+        return int.from_bytes(digest, "little")
+
+    def sparse_features(self, text):
+        """Return (ids uint64 sorted, counts float32) for one text."""
+        ids, counts, _mask = self.sparse_query(text)
+        return ids, counts
+
+    def sparse_query(self, text):
+        """Return (ids, counts, token_mask): whole-word features (namespace
+        1) vs character n-gram features (namespace 2). The mask lets the
+        index require at least one shared whole word before it calls a
+        passage relevant, which keeps substring-only junk questions out."""
+        counts = {}
+        mask = {}
+        for tok in _TOKEN.findall(text.lower()):
+            hid = self._hash_prefixed(b"\x01", tok)
+            counts[hid] = counts.get(hid, 0.0) + 1.0
+            mask[hid] = True
+            for n in (3, 4, 5):
+                if len(tok) >= n:
+                    for i in range(len(tok) - n + 1):
+                        gid = self._hash_prefixed(b"\x02", tok[i:i + n])
+                        counts[gid] = counts.get(gid, 0.0) + 1.0
+                        mask.setdefault(gid, False)
+        ids = np.array(sorted(counts), dtype=np.uint64)
+        vals = np.array([counts[int(i)] for i in ids], dtype=np.float32)
+        tmask = np.array([mask[int(i)] for i in ids], dtype=bool)
+        return ids, vals, tmask
+
+    def _hash_prefixed(self, prefix, text):
+        digest = hashlib.blake2b(prefix + text.encode("utf-8"), digest_size=8).digest()
+        return int.from_bytes(digest, "little")
+
     def embed(self, texts):
         out = np.zeros((len(texts), self.dim), dtype=np.float32)
         for row, text in enumerate(texts):
             for feat in self._features(text):
-                digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
-                value = int.from_bytes(digest, "little")
+                value = self._hash(feat)
                 index = value % self.dim
                 sign = 1.0 if (value >> 63) & 1 else -1.0
                 out[row, index] += sign

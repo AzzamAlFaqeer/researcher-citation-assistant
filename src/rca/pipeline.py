@@ -7,7 +7,7 @@ from .chunking import chunk_pages
 from .citations import apa_reference
 from .embeddings import make_embedder
 from .errors import EmptyQueryError, NoRelevantPassagesError
-from .index import VectorIndex
+from .index import LexicalIndex, VectorIndex
 from .pdf_ingest import extract_pages
 from .summarize import extractive_explanation
 
@@ -70,7 +70,10 @@ class Assistant:
             if notice:
                 self.notices.append(notice)
         self.embedder = embedder
-        self.index = VectorIndex(embedder)
+        if getattr(embedder, "sparse", False):
+            self.index = LexicalIndex(embedder)
+        else:
+            self.index = VectorIndex(embedder)
         self.allow_ocr = allow_ocr
         self.ocr_lang = ocr_lang
         self.references = {}  # file name -> APA string
