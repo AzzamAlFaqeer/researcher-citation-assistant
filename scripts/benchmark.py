@@ -46,6 +46,10 @@ BOOKS = [
      "https://archive.org/download/romansvolume4can04650gut/candi10.txt"),
     ("faust_de", "de",
      "https://archive.org/download/faustdertragdi00goetuoft/faustdertragdi00goetuoft_djvu.txt"),
+    # real Arabic: Les Prolégomènes d'Ibn Khaldoun, de Slane edition, Paris
+    # 1858 (public domain), archive.org OCR text of the scan - noisy by nature
+    ("muqaddima_ar", "ar",
+     "https://archive.org/download/AAlexandrina-028220/028220_%D9%85%D9%82%D8%AF%D9%85%D8%A9_%D8%A7%D8%A8%D9%86_%D8%AE%D9%84%D8%AF%D9%88%D9%86_%3D_prol%C3%A9gom%C3%A8nes_d'Ebn_Kilaldoun_texte_arabe_djvu.txt"),
 ]
 
 BOOK_META = {
@@ -54,6 +58,7 @@ BOOK_META = {
     "tale_of_two_cities": ("A Tale of Two Cities", "Dickens, C.", "D:18590101000000"),
     "candide_fr": ("Candide, ou l'Optimisme", "Voltaire", "D:17590101000000"),
     "faust_de": ("Faust: Der Tragödie erster Teil", "Goethe, J. W.", "D:18080101000000"),
+    "muqaddima_ar": ("مقدمة ابن خلدون", "ابن خلدون", "D:18580101000000"),
     "arabic_synthetic": ("موسوعة البحث التجريبية", "مولّد آلي", "D:20260101000000"),
 }
 
@@ -233,7 +238,7 @@ def cmd_make_corpus(args):
         # skip Gutenberg headers/footers crudely: keep the middle 90%
         lines = text.split("\n")
         text = "\n".join(lines[len(lines) // 20: -len(lines) // 20 or None])
-        pdf, n = _save_book(name, text, out_dir)
+        pdf, n = _save_book(name, text, out_dir, arabic=(lang == "ar"))
         manifest.append({"name": name, "lang": lang, "pages": n})
         print(f"{name}: {n} pages -> {pdf.name}")
 
