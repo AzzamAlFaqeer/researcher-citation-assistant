@@ -53,14 +53,26 @@ void main() {
 
   Future<void> setTheme(WidgetTester t, {required bool dark}) async {
     if (isDark(t) != dark) {
-      await t.tap(find.byType(IconAction).first);
+      // By label, never "first": on wide layouts the first IconAction is a
+      // library delete button.
+      final label = isArabic(t)
+          ? (dark ? 'الوضع الداكن' : 'الوضع الفاتح')
+          : (dark ? 'Dark mode' : 'Light mode');
+      await t.tap(
+        find.byWidgetPredicate((w) => w is IconAction && w.label == label),
+      );
       await settle(t);
     }
   }
 
   Future<void> setLang(WidgetTester t, {required bool arabic}) async {
     if (isArabic(t) != arabic) {
-      await t.tap(find.byType(OutlinedButton).first);
+      await t.tap(
+        find.ancestor(
+          of: find.text(isArabic(t) ? 'English' : 'العربية'),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
       await settle(t);
     }
   }
@@ -91,7 +103,14 @@ void main() {
       await t.enterText(find.byType(TextField).first, q);
       FocusManager.instance.primaryFocus?.unfocus();
       await t.pump(const Duration(milliseconds: 200));
-      await t.tap(find.byType(FilledButton).first);
+      // The ask button by its label. On wide layouts the first FilledButton
+      // is the upload button, which opens the native file picker.
+      await t.tap(
+        find.ancestor(
+          of: find.text(isArabic(t) ? 'ابحث' : 'Search'),
+          matching: find.byType(FilledButton),
+        ),
+      );
     }
 
     /// Print what is on screen so a failing run explains itself.
@@ -150,7 +169,11 @@ void main() {
           await settle(t);
           await shot(t, '4-quote-$tag');
           // Back with the page's own back button.
-          await t.tap(find.byType(IconAction).first);
+          await t.tap(
+            find.byWidgetPredicate(
+              (w) => w is IconAction && w.label == (arabic ? 'رجوع' : 'Back'),
+            ),
+          );
           await settle(t);
           if (find.byType(ListView).evaluate().isEmpty) {
             dump('still on quote page after back ($tag)');
