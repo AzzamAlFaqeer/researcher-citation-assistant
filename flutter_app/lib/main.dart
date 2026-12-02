@@ -440,6 +440,8 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         const SizedBox(height: 16),
+        _searchBox(context),
+        const SizedBox(height: 16),
         Panel(child: _library(context)),
         const SizedBox(height: 16),
       ],
@@ -453,8 +455,10 @@ class _HomePageState extends State<HomePage> {
         Text(s.readyBody, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
       ],
-      _searchBox(context),
-      const SizedBox(height: 16),
+      if (wide) ...[
+        _searchBox(context),
+        const SizedBox(height: 16),
+      ],
       if (_documents.isEmpty && _result == null && _error == null && !_busy)
         Reveal(child: _hero(context)),
       if (_error != null)
