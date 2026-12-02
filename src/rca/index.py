@@ -50,10 +50,10 @@ class LexicalIndex:
         used by fuzzy matching, never on the exact path.
         """
         if self._vocab_by_len is None:
-            from .embeddings import _TOKEN
+            from .embeddings import _TOKEN, normalize_text
             by_len = {}
             for chunk in self.chunks:
-                for tok in set(_TOKEN.findall(chunk.text.lower())):
+                for tok in set(_TOKEN.findall(normalize_text(chunk.text))):
                     if len(tok) >= 4:
                         by_len.setdefault(len(tok), set()).add(tok)
             self._vocab_by_len = by_len
@@ -150,8 +150,8 @@ class LexicalIndex:
         fuzzy_ids = []  # (hashed whole-word id,)
         fuzzy_tokens = 0
         if self.fuzzy:
-            from .embeddings import _TOKEN
-            for tok in set(_TOKEN.findall(query.lower())):
+            from .embeddings import _TOKEN, normalize_text
+            for tok in set(_TOKEN.findall(normalize_text(query))):
                 if len(tok) < 5:
                     continue  # short words: too many false near-neighbours
                 hid = self.embedder._hash_prefixed(b"\x01", tok)

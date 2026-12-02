@@ -19,6 +19,17 @@ import numpy as np
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 
+# Arabic search normalization: diacritics (tashkeel, which \w does NOT match,
+# so they would split words), tatweel, alef variants, alef maqsura -> ya.
+# Quotes keep the original text; only the matching form is normalized.
+_AR_STRIP = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+_AR_MAP = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي"})
+
+
+def normalize_text(text):
+    """Lowercase and normalize Arabic orthography for matching."""
+    return _AR_STRIP.sub("", text.lower()).translate(_AR_MAP)
+
 NOTICE_FALLBACK_EMBEDDER = (
     "يعمل البحث حالياً بمحرك معجمي بسيط (تطابق كلمات) لأن sentence-transformers غير متاح؛ "
     "الدقة الدلالية أقل. ثبّت requirements-ml.txt للبحث الدلالي الكامل.",
@@ -43,7 +54,7 @@ class KeywordEmbedder:
         self.dim = dim
 
     def _features(self, text):
-        tokens = _TOKEN.findall(text.lower())
+        tokens = _TOKEN.findall(normalize_text(text))
         feats = list(tokens)
         for tok in tokens:
             for n in (3, 4, 5):
@@ -67,7 +78,7 @@ class KeywordEmbedder:
         passage relevant, which keeps substring-only junk questions out."""
         counts = {}
         mask = {}
-        for tok in _TOKEN.findall(text.lower()):
+        for tok in _TOKEN.findall(normalize_text(text)):
             hid = self._hash_prefixed(b"\x01", tok)
             counts[hid] = counts.get(hid, 0.0) + 1.0
             mask[hid] = True
