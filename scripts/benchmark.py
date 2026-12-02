@@ -318,16 +318,26 @@ def make_questions(pages, n, lang, seed=11):
 
     questions = []
     for idx in picks:
-        lines = [ln for ln in pages[idx].split("\n") if len(ln.split()) >= 6]
+        raw = [ln for ln in pages[idx].split("\n")]
+        lines = [ln for ln in raw if len(ln.split()) >= 6]
+        if len(lines) < 3 or max((len(set(content_words(ln))) for ln in lines), default=0) < 3:
+            # poetry / short-line pages: join adjacent lines into units so a
+            # question can be formed at all (faust_de yielded 1 question in
+            # round 2 because verse lines fail the 6-word filter)
+            units = [" ".join(raw[i:i + k]) for k in (2, 3)
+                     for i in range(len(raw) - k + 1)]
+            lines = lines + [u for u in units if len(u.split()) >= 6]
         if not lines:
             continue
-        # prefer lines carrying a page-identifying word (lowest document
+        # prefer lines carrying page-identifying words (lowest document
         # frequency); a line made only of shared boilerplate has no single
         # correct page, so it is a bad benchmark question, not an engine miss
         rnd.shuffle(lines)
-        line = min(lines, key=lambda ln: min([df.get(w, 0) for w in content_words(ln)] or [10**9]))
+        line = min(lines, key=lambda ln: (
+            min([df.get(w, 0) for w in content_words(ln)] or [10**9]),
+            -len(set(content_words(ln)))))
         content = sorted(set(content_words(line)), key=lambda w: df.get(w, 0))[:6]
-        if len(content) < 3:
+        if len(content) < 2:
             continue
         questions.append({"question": " ".join(content), "page": idx + 1})
     return questions
@@ -348,12 +358,13 @@ def _paraphrase_questions(corpus, entry):
     if not sidecar.exists():
         return []
     pages = json.loads(sidecar.read_text(encoding="utf-8"))["pages"]
+    flat = [" ".join(p.lower().split()) for p in pages]
     questions = []
     for item in entries:
         if item["book"] != entry["name"]:
             continue
-        anchor_pages = [i + 1 for i, p in enumerate(pages)
-                        if item["anchor"].lower() in p.lower()]
+        anchor = " ".join(item["anchor"].lower().split())
+        anchor_pages = [i + 1 for i, p in enumerate(flat) if anchor in p]
         if anchor_pages:
             questions.append({"question": item["question"], "page": anchor_pages[0]})
     return questions

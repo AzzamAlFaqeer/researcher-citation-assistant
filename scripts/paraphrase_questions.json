@@ -1,29 +1,77 @@
 [
-  {"book": "pride_and_prejudice",
-   "question": "Did Elizabeth resist the instruction she was given, or did she go along with it?",
-   "anchor": "Elizabeth would not oppose such an injunction"},
-  {"book": "pride_and_prejudice",
-   "question": "What was on Elizabeth's mind when she woke up the following day?",
-   "anchor": "Elizabeth awoke the next morning to the same thoughts"},
-  {"book": "pride_and_prejudice",
-   "question": "How did her feelings toward him change after the initial intense admiration faded?",
-   "anchor": "extravagant and wild admiration, her fancy for him gave"},
-  {"book": "moby_dick",
-   "question": "What did Stubb shout to Fleece after his address to the sharks?",
-   "anchor": "for de small fry ob sharks"},
-  {"book": "moby_dick",
-   "question": "Which way did the English captain gesture with his prosthetic arm?",
-   "anchor": "pointing his ivory arm towards the East"},
-  {"book": "moby_dick",
-   "question": "How does the comfort of southern whale hunters compare while they are up on the mast?",
-   "anchor": "Southern whale-fishers are not so snugly housed aloft"},
-  {"book": "tale_of_two_cities",
-   "question": "What question was put about the Doctor once they had come back inside?",
-   "anchor": "let me ask you—does the Doctor"},
-  {"book": "tale_of_two_cities",
-   "question": "How is Sydney's everyday existence portrayed in the narrative?",
-   "anchor": "Sydney had a swamped life of it"},
-  {"book": "tale_of_two_cities",
-   "question": "Which kinds of corrupt clergy and thieves does the narrator blame for the public's hatred?",
-   "anchor": "priestly impostors, plunderers, and profligates"}
+  {
+    "book": "pride_and_prejudice",
+    "question": "Did Elizabeth resist the instruction she was given, or did she go along with it?",
+    "anchor": "Elizabeth would not oppose such an injunction"
+  },
+  {
+    "book": "pride_and_prejudice",
+    "question": "What was on Elizabeth's mind when she woke up the following day?",
+    "anchor": "Elizabeth awoke the next morning to the same thoughts"
+  },
+  {
+    "book": "pride_and_prejudice",
+    "question": "How did her feelings toward him change after the initial intense admiration faded?",
+    "anchor": "extravagant and wild admiration, her fancy for him gave"
+  },
+  {
+    "book": "moby_dick",
+    "question": "What did Stubb shout to Fleece after his address to the sharks?",
+    "anchor": "for de small fry ob sharks"
+  },
+  {
+    "book": "moby_dick",
+    "question": "Which way did the English captain gesture with his prosthetic arm?",
+    "anchor": "pointing his ivory arm towards the East"
+  },
+  {
+    "book": "moby_dick",
+    "question": "How does the comfort of southern whale hunters compare while they are up on the mast?",
+    "anchor": "Southern whale-fishers are not so snugly housed aloft"
+  },
+  {
+    "book": "tale_of_two_cities",
+    "question": "What question was put about the Doctor once they had come back inside?",
+    "anchor": "let me ask you—does the Doctor"
+  },
+  {
+    "book": "tale_of_two_cities",
+    "question": "How is Sydney's everyday existence portrayed in the narrative?",
+    "anchor": "Sydney had a swamped life of it"
+  },
+  {
+    "book": "tale_of_two_cities",
+    "question": "Which kinds of corrupt clergy and thieves does the narrator blame for the public's hatred?",
+    "anchor": "priestly impostors, plunderers, and profligates"
+  },
+  {
+    "book": "candide_fr",
+    "question": "qui supplie, au nom de Dieu, qu'on lui donne de quoi boire et soigner ses blessures ?",
+    "anchor": "pour Dieu, un peu d'huile et de vin"
+  },
+  {
+    "book": "candide_fr",
+    "question": "que fait le heros de son arme a feu face aux deux animaux qui poursuivaient les dames ?",
+    "anchor": "tire, et tue les deux singes"
+  },
+  {
+    "book": "candide_fr",
+    "question": "qui tenta de sauver l'amiral anglais sans le connaitre ?",
+    "anchor": "et fit des efforts pour le sauver"
+  },
+  {
+    "book": "faust_de",
+    "question": "wer braute in der schwarzen Kueche nach unendlichen Rezepten Widerliches zusammen?",
+    "anchor": "Das Widrige zuſammengoß"
+  },
+  {
+    "book": "faust_de",
+    "question": "an welcher Stelle klagt Gretchen, dass ihr Kopf verrueckt und ihr Sinn zerstueckt ist?",
+    "anchor": "Mein armer Kopf Iſt mir verrückt"
+  },
+  {
+    "book": "faust_de",
+    "question": "was liegt laut der Hexenkuechenszene alles bereit?",
+    "anchor": "Da liegt der Brey, Da liegt das Glas"
+  }
 ]
