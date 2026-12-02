@@ -175,3 +175,70 @@ def test_oversized_upload_is_refused_politely(tmp_path):
     d = res.json()["detail"]
     assert "نعتذر" in d["ar"] and d["suggestions_ar"]
     assert not list((tmp_path / "data" / "uploads").glob("big*"))
+
+
+def _wait_job(c, job_id, timeout=30):
+    import time
+    end = time.time() + timeout
+    while time.time() < end:
+        body = c.get(f"/documents/jobs/{job_id}").json()
+        if body["status"] in ("done", "error"):
+            return body
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
+
+
+def test_background_ingest_job_reports_progress_and_indexes(client):
+    c, tmp_path = client
+    res = c.post("/documents/jobs", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    assert res.status_code == 202
+    job = _wait_job(c, res.json()["job_id"])
+    assert job["status"] == "done"
+    assert job["page"] == job["total"] == 4
+    assert job["report"]["file"] == "sample.pdf"
+    assert c.get("/documents").json()["documents"][0]["file"] == "sample.pdf"
+    ans = c.post("/ask", json={"question": "How does sleep affect memory consolidation?"})
+    assert ans.status_code == 200 and ans.json()["quotes"]
+    assert not list((tmp_path / "data" / "incoming").glob("*/*"))
+
+
+def test_background_ingest_error_is_polite_and_leaves_library_intact(client):
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("good.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/documents/jobs", files={"file": ("broken.pdf", b"not a pdf", "application/pdf")})
+    job = _wait_job(c, res.json()["job_id"])
+    assert job["status"] == "error"
+    assert "نعتذر" in job["error"]["ar"] and job["error"]["suggestions_ar"]
+    assert [d["file"] for d in c.get("/documents").json()["documents"]] == ["good.pdf"]
+    assert not list((tmp_path / "data" / "uploads").glob("broken*"))
+
+
+def test_unknown_job_and_oversized_job_are_polite(tmp_path):
+    lib = Library(data_dir=tmp_path / "data", prefer_ml=False, max_upload_mb=0.001)
+    c = TestClient(create_app(library=lib))
+    assert c.get("/documents/jobs/nope").status_code == 404
+    res = c.post("/documents/jobs", files={"file": ("big.pdf", b"%PDF-" + b"x" * 5000, "application/pdf")})
+    assert res.status_code == 413
+
+
+def test_questions_are_answered_while_a_job_is_processing(tmp_path):
+    # The slow extraction must not hold the library lock.
+    import threading
+    library = Library(data_dir=tmp_path / "data", prefer_ml=False)
+    c = TestClient(create_app(library=library))
+    pdf = sample_pdf_bytes(tmp_path)
+    c.post("/documents", files={"file": ("good.pdf", pdf, "application/pdf")})
+    release = threading.Event()
+    real = library.assistant.prepare_document
+
+    def slow(path, progress=None):
+        release.wait(10)
+        return real(path, progress=progress)
+
+    library.assistant.prepare_document = slow
+    job_id = c.post("/documents/jobs", files={"file": ("second.pdf", pdf + b"\n", "application/pdf")}).json()["job_id"]
+    assert c.get(f"/documents/jobs/{job_id}").json()["status"] in ("queued", "running")
+    res = c.post("/ask", json={"question": "How does sleep affect memory consolidation?"})
+    assert res.status_code == 200
+    release.set()
+    assert _wait_job(c, job_id)["status"] == "done"
