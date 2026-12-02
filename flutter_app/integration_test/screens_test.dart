@@ -11,6 +11,12 @@ import 'package:material_ui/material_ui.dart';
 /// --dart-define=API_BASE_URL=http://10.0.2.2:8000 on an Android emulator.
 const profile = String.fromEnvironment('PROFILE', defaultValue: 'device');
 
+/// SCREENCAP=adb: the Android emulator runs headless (-no-window), where
+/// takeScreenshot crashes (PixelCopy has no backing surface). The test prints
+/// a marker and waits; scripts/run_emulator_drive.sh takes the picture with
+/// `adb exec-out screencap -p`.
+const screencap = String.fromEnvironment('SCREENCAP');
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -25,7 +31,14 @@ void main() {
 
   Future<void> shot(WidgetTester t, String name) async {
     await settle(t);
-    await binding.takeScreenshot('$profile-$name');
+    if (screencap == 'adb') {
+      // ignore: avoid_print
+      print('SHOTMARK:$profile-$name');
+      await t.pump(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+    } else {
+      await binding.takeScreenshot('$profile-$name');
+    }
   }
 
   bool isDark(WidgetTester t) =>
@@ -52,7 +65,7 @@ void main() {
   }
 
   testWidgets('screens in ar/en and light/dark', (t) async {
-    await binding.convertFlutterSurfaceToImage();
+    if (screencap != 'adb') await binding.convertFlutterSurfaceToImage();
     await t.pumpWidget(CitationAssistantApp(api: ApiClient()));
     await settle(t, 5);
     await t.pump(const Duration(seconds: 2));
