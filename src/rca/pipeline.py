@@ -130,6 +130,21 @@ class Assistant:
             self.notices.append(tuple(s.format(n=ocr_pages) for s in NOTICE_OCR_USED))
         return IngestReport(file=name, pages=len(pages), ocr_pages=ocr_pages, chunks=len(chunks))
 
+    @staticmethod
+    def _dedup(results, top_k):
+        """Drop repeated passages (same file, page and text), keep ranking."""
+        seen = set()
+        unique = []
+        for chunk, score in results:
+            key = (chunk.file, chunk.page, " ".join(chunk.text.split()))
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append((chunk, score))
+            if len(unique) >= top_k:
+                break
+        return unique
+
     def ask(self, question, top_k=5, min_score=None):
         question = (question or "").strip()
         if not question:
@@ -144,9 +159,8 @@ class Assistant:
         if not results:
             raise NoRelevantPassagesError(question)
         if self.reranker and self._lexical_uncertain(results):
-            results = self._rerank(question, results)[:top_k]
-        else:
-            results = results[:top_k]
+            results = self._rerank(question, results)
+        results = self._dedup(results, top_k)
         quotes = [
             Quote(
                 text=chunk.text,

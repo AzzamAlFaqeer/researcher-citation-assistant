@@ -16,6 +16,12 @@ class RCAError(Exception):
         # suggestions: list of (arabic, english) tuples
         self.suggestions = suggestions or []
 
+    def short_message(self, lang="ar"):
+        """Apology plus detail only; suggestions travel separately."""
+        if lang == "ar":
+            return "نعتذر منك. " + self.detail_ar
+        return "We are sorry. " + self.detail_en
+
     def user_message(self, lang="ar"):
         if lang == "ar":
             lines = ["نعتذر منك. " + self.detail_ar]

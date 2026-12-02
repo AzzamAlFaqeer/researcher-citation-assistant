@@ -59,8 +59,8 @@ class AskRequest(BaseModel):
 
 def _error_payload(err: RCAError):
     return {
-        "ar": err.user_message("ar"),
-        "en": err.user_message("en"),
+        "ar": err.short_message("ar"),
+        "en": err.short_message("en"),
         "suggestions_ar": [ar for ar, _en in err.suggestions],
         "suggestions_en": [en for _ar, en in err.suggestions],
     }
