@@ -1,0 +1,120 @@
+"""The end-to-end assistant: ingest documents, answer research questions."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .chunking import chunk_pages
+from .citations import apa_reference
+from .embeddings import make_embedder
+from .errors import EmptyQueryError, NoRelevantPassagesError
+from .index import VectorIndex
+from .pdf_ingest import extract_pages
+from .summarize import extractive_explanation
+
+EXPLANATION_LABEL = (
+    "شرح آلي مستخرج من المقاطع أعلاه، وليس نصاً من المرجع.",
+    "Auto-extracted explanation from the passages above (not source text).",
+)
+
+NOTICE_OCR_USED = (
+    "قُرئت {n} صفحة عبر OCR؛ اقتباسات هذه الصفحات قد تحوي أخطاء تعرّف ضوئي، "
+    "فراجعها مع صورة الصفحة الأصلية قبل اعتمادها.",
+    "{n} page(s) were read through OCR; quotes from these pages may contain "
+    "recognition errors, so check them against the original page image before citing.",
+)
+
+
+@dataclass
+class Quote:
+    text: str
+    file: str
+    page: int            # 1-based
+    para_start: int      # 0-based paragraph index on the page
+    para_end: int
+    score: float
+    method: str = "text"  # "text" or "ocr"
+
+    @property
+    def paragraph_label(self):
+        """1-based paragraph label for display, e.g. '2' or '2-4'."""
+        first = self.para_start + 1
+        last = self.para_end + 1
+        return str(first) if first == last else f"{first}-{last}"
+
+
+@dataclass
+class IngestReport:
+    file: str
+    pages: int
+    ocr_pages: int
+    chunks: int
+
+
+@dataclass
+class Answer:
+    question: str
+    quotes: list                      # list[Quote]
+    explanation: str = None           # machine-made, see explanation_label
+    explanation_label: tuple = EXPLANATION_LABEL
+    references: list = field(default_factory=list)   # APA strings
+    notices: list = field(default_factory=list)      # list of (ar, en)
+
+
+class Assistant:
+    """Minimal-choice API: add_document() then ask(). Sane defaults only."""
+
+    def __init__(self, embedder=None, allow_ocr=True, ocr_lang="ara+eng", prefer_ml=True):
+        self.notices = []
+        if embedder is None:
+            embedder, notice = make_embedder(prefer_ml=prefer_ml)
+            if notice:
+                self.notices.append(notice)
+        self.embedder = embedder
+        self.index = VectorIndex(embedder)
+        self.allow_ocr = allow_ocr
+        self.ocr_lang = ocr_lang
+        self.references = {}  # file name -> APA string
+
+    def add_document(self, path):
+        pages, metadata = extract_pages(path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang)
+        chunks = chunk_pages(pages)
+        self.index.add(chunks)
+        name = Path(path).name
+        self.references[name] = apa_reference(metadata, name)
+        ocr_pages = sum(1 for pg in pages if pg.method == "ocr")
+        if ocr_pages:
+            self.notices.append(tuple(s.format(n=ocr_pages) for s in NOTICE_OCR_USED))
+        return IngestReport(file=name, pages=len(pages), ocr_pages=ocr_pages, chunks=len(chunks))
+
+    def ask(self, question, top_k=5, min_score=0.05):
+        question = (question or "").strip()
+        if not question:
+            raise EmptyQueryError()
+        results = self.index.search(question, top_k=top_k, min_score=min_score)
+        if not results:
+            raise NoRelevantPassagesError(question)
+        quotes = [
+            Quote(
+                text=chunk.text,
+                file=chunk.file,
+                page=chunk.page,
+                para_start=chunk.para_start,
+                para_end=chunk.para_end,
+                score=score,
+                method=chunk.method,
+            )
+            for chunk, score in results
+        ]
+        explanation = extractive_explanation(question, quotes)
+        references = [
+            self.references[name]
+            for name in dict.fromkeys(q.file for q in quotes)
+            if name in self.references
+        ]
+        return Answer(
+            question=question,
+            quotes=quotes,
+            explanation=explanation,
+            references=references,
+            notices=list(self.notices),
+        )

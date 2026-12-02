@@ -1,0 +1,60 @@
+"""Read a PDF into per-page paragraphs, with OCR fallback for scans.
+
+Text pages: paragraphs come from PyMuPDF's layout blocks, so the block
+index doubles as the paragraph number a researcher can cite.
+Scanned pages (no text blocks): rendered at 200 dpi and sent to Tesseract
+when OCR is allowed and available.
+"""
+
+from pathlib import Path
+
+import pymupdf
+
+from . import ocr
+from .chunking import normalize, split_paragraphs
+from .errors import (
+    EncryptedPDFError,
+    NoTextNoOCRError,
+    UnreadableFileError,
+    UnsupportedFileTypeError,
+)
+from .types import PageText
+
+
+def _paragraphs_from_page(page):
+    paragraphs = []
+    for block in page.get_text("blocks"):
+        if block[6] != 0:  # 0 = text block, 1 = image block
+            continue
+        text = normalize(block[4])
+        if text:
+            paragraphs.append(text)
+    return paragraphs
+
+
+def extract_pages(path, allow_ocr=True, ocr_lang="ara+eng"):
+    """Return (pages, metadata) for a PDF, or raise a polite RCAError."""
+    pdf_path = Path(path)
+    if pdf_path.suffix.lower() != ".pdf":
+        raise UnsupportedFileTypeError(pdf_path.name)
+    try:
+        doc = pymupdf.open(str(pdf_path))
+    except Exception as exc:
+        raise UnreadableFileError(pdf_path.name) from exc
+    with doc:
+        if doc.needs_pass:
+            raise EncryptedPDFError(pdf_path.name)
+        metadata = dict(doc.metadata or {})
+        pages = []
+        for i, page in enumerate(doc):
+            paragraphs = _paragraphs_from_page(page)
+            method = "text"
+            if not paragraphs and allow_ocr and ocr.available():
+                text = ocr.pixmap_to_text(page.get_pixmap(dpi=200), lang=ocr_lang)
+                paragraphs = split_paragraphs(text)
+                if paragraphs:
+                    method = "ocr"
+            pages.append(PageText(pdf_path.name, i + 1, paragraphs, method))
+    if not any(pg.paragraphs for pg in pages):
+        raise NoTextNoOCRError(pdf_path.name, len(pages), ocr.available(), allow_ocr)
+    return pages, metadata
