@@ -16,6 +16,7 @@ const profile = String.fromEnvironment('PROFILE', defaultValue: 'device');
 /// a marker and waits; scripts/run_emulator_drive.sh takes the picture with
 /// `adb exec-out screencap -p`.
 const screencap = String.fromEnvironment('SCREENCAP');
+const shotWaitMs = int.fromEnvironment('SHOT_WAIT_MS', defaultValue: 2500);
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -35,7 +36,7 @@ void main() {
       // ignore: avoid_print
       print('SHOTMARK:$profile-$name');
       await t.pump(const Duration(milliseconds: 100));
-      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      await Future<void>.delayed(const Duration(milliseconds: shotWaitMs));
     } else {
       await binding.takeScreenshot('$profile-$name');
     }
@@ -70,8 +71,54 @@ void main() {
     await settle(t, 5);
     await t.pump(const Duration(seconds: 2));
 
-    final scroll = find.byType(Scrollable).first;
+    // The page list: the Scrollable inside the main ListView, not the one
+    // inside the text field.
+    final scroll = find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first;
 
+    Future<void> toTop() async {
+      await t.drag(scroll, const Offset(0, 4000));
+      await settle(t);
+    }
+
+    /// Type a question and tap the ask button, then wait for the answer or
+    /// the error card to replace the loading skeleton.
+    Future<void> askQuestion(String q) async {
+      await t.enterText(find.byType(TextField).first, q);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pump(const Duration(milliseconds: 200));
+      await t.tap(find.byType(FilledButton).first);
+    }
+
+    /// Print what is on screen so a failing run explains itself.
+    void dump(String why) {
+      final texts = find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data ?? '')
+          .where((x) => x.isNotEmpty)
+          .take(25)
+          .toList();
+      // ignore: avoid_print
+      print('DIAG $why: TextButton=${find.byType(TextButton).evaluate().length} '
+          'texts=$texts');
+    }
+
+    /// Scroll down in steps until [target] exists; false if it never shows.
+    Future<bool> scrollTo(Finder target) async {
+      for (var i = 0; i < 40; i++) {
+        if (target.evaluate().isNotEmpty) return true;
+        await t.drag(scroll, const Offset(0, -400));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      return target.evaluate().isNotEmpty;
+    }
+
+    final missing = <String>[];
     for (final arabic in [true, false]) {
       for (final dark in [false, true]) {
         final tag = '${arabic ? 'ar' : 'en'}-${dark ? 'dark' : 'light'}';
@@ -79,39 +126,48 @@ void main() {
         await setTheme(t, dark: dark);
 
         // Home: library loaded, no question asked yet.
-        await t.drag(scroll, const Offset(0, 3000));
+        await toTop();
         await shot(t, '1-home-$tag');
 
         // Results: ask the sample question.
-        await t.enterText(
-          find.byType(TextField).first,
-          'How does sleep affect memory consolidation?',
-        );
-        await t.tap(find.byType(FilledButton).first);
+        await askQuestion('How does sleep affect memory consolidation?');
         await t.pump(const Duration(milliseconds: 50));
         await t.pump(const Duration(milliseconds: 150));
         await shot(t, '2-loading-or-results-$tag');
-        await t.pump(const Duration(seconds: 3));
-        await t.drag(scroll, const Offset(0, 3000));
+        final openLabel = arabic ? 'فتح الاقتباس' : 'Open quote';
+        final open = find.text(openLabel);
+        for (var i = 0; i < 40 && open.evaluate().isEmpty; i++) {
+          await t.pump(const Duration(milliseconds: 250));
+        }
+        await toTop();
         await shot(t, '3-results-$tag');
 
-        // Quote page.
-        final open = find.byType(TextButton);
-        await t.scrollUntilVisible(open.first, 300, scrollable: scroll);
-        await t.tap(open.first);
-        await settle(t);
-        await shot(t, '4-quote-$tag');
-        t.state<NavigatorState>(find.byType(Navigator).first).pop();
-        await settle(t);
+        // Quote page. A missing button is recorded, not fatal, so the other
+        // screens still get captured; the check below fails the test at the
+        // end instead.
+        if (await scrollTo(open)) {
+          await t.tap(open.first);
+          await settle(t);
+          await shot(t, '4-quote-$tag');
+          // Back with the page's own back button.
+          await t.tap(find.byType(IconAction).first);
+          await settle(t);
+          if (find.byType(ListView).evaluate().isEmpty) {
+            dump('still on quote page after back ($tag)');
+          }
+        } else {
+          dump('open-quote button missing ($tag)');
+          missing.add(tag);
+        }
 
-        // Error card: ask with an empty-result question the engine refuses.
-        await t.drag(scroll, const Offset(0, 3000));
-        await t.enterText(find.byType(TextField).first, 'zzzzqqqq xxxxyyyy');
-        await t.tap(find.byType(FilledButton).first);
+        // Error card: a question nothing matches.
+        await toTop();
+        await askQuestion('zzzzqqqq xxxxyyyy');
         await t.pump(const Duration(seconds: 3));
-        await t.drag(scroll, const Offset(0, 3000));
+        await toTop();
         await shot(t, '5-refusal-$tag');
       }
     }
+    expect(missing, isEmpty, reason: 'open-quote button not found');
   });
 }
