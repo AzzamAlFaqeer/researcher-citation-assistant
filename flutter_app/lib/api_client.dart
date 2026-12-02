@@ -19,10 +19,13 @@ class ApiClient implements Api {
   final http.Client _client;
 
   ApiClient({String? baseUrl, http.Client? client})
-      : baseUrl = baseUrl ??
-            const String.fromEnvironment('API_BASE_URL',
-                defaultValue: 'http://localhost:8000'),
-        _client = client ?? http.Client();
+    : baseUrl =
+          baseUrl ??
+          const String.fromEnvironment(
+            'API_BASE_URL',
+            defaultValue: 'http://localhost:8000',
+          ),
+      _client = client ?? http.Client();
 
   Never _fail(http.Response res) {
     try {
@@ -55,29 +58,30 @@ class ApiClient implements Api {
 
   @override
   Future<String> health() => _guard(() async {
-        final res = await _client.get(Uri.parse('$baseUrl/health'));
-        if (res.statusCode != 200) _fail(res);
-        final body = jsonDecode(utf8.decode(res.bodyBytes));
-        return body['engine'] as String;
-      });
+    final res = await _client.get(Uri.parse('$baseUrl/health'));
+    if (res.statusCode != 200) _fail(res);
+    final body = jsonDecode(utf8.decode(res.bodyBytes));
+    return body['engine'] as String;
+  });
 
   @override
   Future<List<DocumentInfo>> listDocuments() => _guard(() async {
-        final res = await _client.get(Uri.parse('$baseUrl/documents'));
-        if (res.statusCode != 200) _fail(res);
-        final body = jsonDecode(utf8.decode(res.bodyBytes));
-        return (body['documents'] as List)
-            .map((d) => DocumentInfo.fromJson(d as Map<String, dynamic>))
-            .toList();
-      });
+    final res = await _client.get(Uri.parse('$baseUrl/documents'));
+    if (res.statusCode != 200) _fail(res);
+    final body = jsonDecode(utf8.decode(res.bodyBytes));
+    return (body['documents'] as List)
+        .map((d) => DocumentInfo.fromJson(d as Map<String, dynamic>))
+        .toList();
+  });
 
   @override
   Future<String> startUpload(String filename, List<int> bytes) =>
       _guard(() async {
-        final request = http.MultipartRequest(
-            'POST', Uri.parse('$baseUrl/documents/jobs'))
-          ..files.add(
-              http.MultipartFile.fromBytes('file', bytes, filename: filename));
+        final request =
+            http.MultipartRequest('POST', Uri.parse('$baseUrl/documents/jobs'))
+              ..files.add(
+                http.MultipartFile.fromBytes('file', bytes, filename: filename),
+              );
         final streamed = await _client.send(request);
         final res = await http.Response.fromStream(streamed);
         if (res.statusCode != 202) _fail(res);
@@ -87,30 +91,33 @@ class ApiClient implements Api {
 
   @override
   Future<UploadJob> uploadStatus(String jobId) => _guard(() async {
-        final res = await _client.get(Uri.parse('$baseUrl/documents/jobs/$jobId'));
-        if (res.statusCode != 200) _fail(res);
-        return UploadJob.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
-      });
+    final res = await _client.get(Uri.parse('$baseUrl/documents/jobs/$jobId'));
+    if (res.statusCode != 200) _fail(res);
+    return UploadJob.fromJson(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+  });
 
   @override
   Future<AskResult> ask(String question) => _guard(() async {
-        final res = await _client.post(
-          Uri.parse('$baseUrl/ask'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'question': question}),
-        );
-        if (res.statusCode != 200) _fail(res);
-        return AskResult.fromJson(
-            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
-      });
+    final res = await _client.post(
+      Uri.parse('$baseUrl/ask'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'question': question}),
+    );
+    if (res.statusCode != 200) _fail(res);
+    return AskResult.fromJson(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+  });
 
   @override
   Future<void> deleteDocument(String file) => _guard(() async {
-        final res = await _client
-            .delete(Uri.parse('$baseUrl/documents/${Uri.encodeComponent(file)}'));
-        if (res.statusCode != 200) _fail(res);
-      });
+    final res = await _client.delete(
+      Uri.parse('$baseUrl/documents/${Uri.encodeComponent(file)}'),
+    );
+    if (res.statusCode != 200) _fail(res);
+  });
 }
 
 /// Uploads a PDF and waits for the server to finish processing it, reporting

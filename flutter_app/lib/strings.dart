@@ -1,0 +1,90 @@
+/// All user-facing text, Arabic first and English second.
+class Strings {
+  final bool ar;
+  const Strings(this.ar);
+
+  String _p(String a, String e) => ar ? a : e;
+
+  String get appTitle =>
+      _p('مساعد توثيق الباحث', 'Researcher Citation Assistant');
+  String get tagline => _p(
+    'اقتباسات موثّقة بالصفحة والفقرة',
+    'Verified quotes, by page and paragraph',
+  );
+  String get upload => _p('رفع PDF', 'Upload PDF');
+  String get ask => _p('ابحث', 'Search');
+  String get questionLabel =>
+      _p('موضوع بحثك أو سؤالك', 'Your topic or question');
+  String get questionHint => _p(
+    'مثال: أثر النوم على ترسيخ الذاكرة',
+    'Example: how sleep affects memory',
+  );
+  String engine(String name) => _p('المحرك: $name', 'Engine: $name');
+  String get noDocs => _p(
+    'لا مستندات بعد. ارفع كتاباً أو بحثاً.',
+    'No documents yet. Upload a book or paper.',
+  );
+  String docsCount(int n) =>
+      _p('$n مستند', n == 1 ? '1 document' : '$n documents');
+  String get library => _p('المكتبة', 'Library');
+  String get remove => _p('حذف المستند', 'Remove document');
+  String pagesShort(int n) => _p('$n ص', '$n p.');
+  String get quotes => _p('الاقتباسات', 'Quotes');
+  String get explanation => _p('الشرح', 'Explanation');
+  String get machineTag => _p('آلي', 'Machine');
+  String get machineLabelEn =>
+      'Machine-generated summary of the passages above, not text from the source.';
+  String get references => _p('المراجع (APA)', 'References (APA)');
+  String get copy => _p('نسخ', 'Copy');
+  String get copied => _p('تم النسخ', 'Copied');
+  String get copyAll => _p('نسخ المراجع', 'Copy references');
+  String get copyWithCitation =>
+      _p('نسخ الاقتباس مع المرجع', 'Copy quote with citation');
+  String get copyQuote => _p('نسخ الاقتباس فقط', 'Copy quote only');
+  String get openQuote => _p('فتح الاقتباس', 'Open quote');
+  String get quote => _p('الاقتباس', 'Quote');
+  String get back => _p('رجوع', 'Back');
+  String get ocrTag => _p('OCR', 'OCR');
+  String get ocrNote => _p(
+    'نص مقروء بالتعرف الضوئي. راجع صورة الصفحة قبل الاستشهاد.',
+    'Text read by OCR. Check the page image before citing.',
+  );
+  /// Isolates keep the file name and the paragraph range (for example 1-2)
+  /// from being reordered by the bidirectional algorithm in Arabic text.
+  String citation(String file, int page, String para) => _p(
+      '\u2068$file\u2069 — صفحة $page، فقرة \u2066$para\u2069',
+      '$file — p. $page, para. $para');
+  String get heroTitle =>
+      _p('من كتابك إلى اقتباس موثّق', 'From your book to a verified quote');
+  String get heroBody => _p(
+    'ارفع كتاباً أو بحثاً بصيغة PDF، ثم اكتب موضوعك. نعيد لك النص حرفياً مع الصفحة والفقرة ومرجع APA.',
+    'Upload a book or paper as a PDF, then type your topic. You get the exact text with page, paragraph and an APA reference.',
+  );
+  String get step1 => _p('ارفع مستنداً', 'Upload a document');
+  String get step2 => _p('اكتب موضوعك', 'Type your topic');
+  String get step3 => _p('خذ الاقتباس والمرجع', 'Take the quote and reference');
+  String get readyTitle => _p('اسأل مستنداتك', 'Ask your documents');
+  String get readyBody => _p(
+    'اكتب موضوعاً أو سؤالاً بكلماتك. لا حاجة لإعدادات.',
+    'Write a topic or a question in your own words. No settings needed.',
+  );
+  String get searching =>
+      _p('جارٍ البحث في مستنداتك...', 'Searching your documents...');
+  String processing(int page, int total) => _p(
+    'جارٍ معالجة الملف: صفحة $page من $total. يمكنك البحث في المستندات الحالية أثناء ذلك.',
+    'Processing: page $page of $total. You can search your current documents meanwhile.',
+  );
+  String get preparing => _p('جارٍ تجهيز الملف...', 'Preparing the file...');
+  String get darkMode => _p('الوضع الداكن', 'Dark mode');
+  String get lightMode => _p('الوضع الفاتح', 'Light mode');
+  String get otherLanguage => ar ? 'English' : 'العربية';
+  String get languageLabel => _p('تغيير اللغة', 'Change language');
+  String get unreadableFile => _p(
+    'نعتذر منك. تعذّرت قراءة الملف من جهازك.',
+    'We are sorry. The file could not be read from your device.',
+  );
+  String get unreadableFix => _p(
+    'أعد اختيار الملف، أو جرّب ملفاً آخر.',
+    'Pick the file again, or try another one.',
+  );
+}

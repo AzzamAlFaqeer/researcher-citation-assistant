@@ -2,35 +2,75 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
+import 'identity/identity.dart';
 import 'models.dart';
+import 'quote_page.dart';
+import 'strings.dart';
 
 void main() {
   runApp(CitationAssistantApp(api: ApiClient()));
 }
 
-class CitationAssistantApp extends StatelessWidget {
+/// Language and theme choices, shared by the whole app.
+class AppSettings extends ChangeNotifier {
+  bool _arabic = true;
+  ThemeMode _mode = ThemeMode.system;
+
+  bool get arabic => _arabic;
+  ThemeMode get mode => _mode;
+  Strings get strings => Strings(_arabic);
+
+  void toggleLanguage() {
+    _arabic = !_arabic;
+    notifyListeners();
+  }
+
+  void setMode(ThemeMode m) {
+    _mode = m;
+    notifyListeners();
+  }
+}
+
+class CitationAssistantApp extends StatefulWidget {
   final Api api;
   const CitationAssistantApp({super.key, required this.api});
 
   @override
+  State<CitationAssistantApp> createState() => _CitationAssistantAppState();
+}
+
+class _CitationAssistantAppState extends State<CitationAssistantApp> {
+  final AppSettings _settings = AppSettings();
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'مساعد توثيق الباحث',
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar'), Locale('en')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F6B5C)),
-        useMaterial3: true,
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (context, _) => MaterialApp(
+        title: 'مساعد توثيق الباحث',
+        debugShowCheckedModeBanner: false,
+        locale: Locale(_settings.arabic ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: buildIdentityTheme(Brightness.light),
+        darkTheme: buildIdentityTheme(Brightness.dark),
+        themeMode: _settings.mode,
+        home: HomePage(api: widget.api, settings: _settings),
       ),
-      home: HomePage(api: api),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
   final Api api;
-  const HomePage({super.key, required this.api});
+  final AppSettings settings;
+  const HomePage({super.key, required this.api, required this.settings});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -40,6 +80,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _question = TextEditingController();
   List<DocumentInfo> _documents = [];
   AskResult? _result;
+  int _resultSerial = 0;
   ApiError? _error;
   bool _busy = false;
   bool _uploading = false;
@@ -47,23 +88,32 @@ class _HomePageState extends State<HomePage> {
   int _total = 0;
   String _engine = '';
 
+  Strings get s => widget.settings.strings;
+
   @override
   void initState() {
     super.initState();
     _refresh();
   }
 
+  @override
+  void dispose() {
+    _question.dispose();
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     try {
       final docs = await widget.api.listDocuments();
       final engine = await widget.api.health();
+      if (!mounted) return;
       setState(() {
         _documents = docs;
         _engine = engine;
         _error = null;
       });
     } on ApiError catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -77,11 +127,13 @@ class _HomePageState extends State<HomePage> {
     final file = picked.files.single;
     final bytes = file.bytes;
     if (bytes == null) {
-      setState(() => _error = ApiError(
-            ar: 'نعتذر منك. تعذّرت قراءة الملف من جهازك.',
-            en: 'We are sorry. The file could not be read from your device.',
-            suggestionsAr: const ['أعد اختيار الملف، أو جرّب ملفاً آخر.'],
-          ));
+      setState(
+        () => _error = ApiError(
+          ar: 'نعتذر منك. تعذّرت قراءة الملف من جهازك.',
+          en: 'We are sorry. The file could not be read from your device.',
+          suggestionsAr: const ['أعد اختيار الملف، أو جرّب ملفاً آخر.'],
+        ),
+      );
       return;
     }
     setState(() {
@@ -120,11 +172,16 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       final result = await widget.api.ask(_question.text);
-      setState(() => _result = result);
+      if (mounted) {
+        setState(() {
+          _result = result;
+          _resultSerial++;
+        });
+      }
     } on ApiError catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     } finally {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -133,116 +190,634 @@ class _HomePageState extends State<HomePage> {
       await widget.api.deleteDocument(doc.file);
       await _refresh();
     } on ApiError catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     }
+  }
+
+  void _openQuote(QuoteModel q) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QuotePage(quote: q, strings: s),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.settings,
+      builder: (context, _) {
+        final wide =
+            MediaQuery.sizeOf(context).width >= IdMetrics.wideBreakpoint;
+        final t = IdTokens.of(context);
+        return Scaffold(
+          body: SafeArea(
+            child: wide
+                ? Row(
+                    children: [
+                      Container(
+                        width: 340,
+                        decoration: BoxDecoration(
+                          color: t.panel,
+                          border: BorderDirectional(
+                            end: BorderSide(color: t.line),
+                          ),
+                        ),
+                        child: _sidebar(context),
+                      ),
+                      Expanded(child: _workspace(context, wide: true)),
+                    ],
+                  )
+                : _workspace(context, wide: false),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------- pieces ----------
+
+  Widget _brand(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('مساعد توثيق الباحث'),
-        actions: [
-          if (_engine.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: Text('المحرك: $_engine',
-                    style: theme.textTheme.bodySmall),
+    return Row(
+      children: [
+        const BrandMark(size: 46),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.appTitle,
+                style: theme.textTheme.titleLarge?.copyWith(height: 1.15),
+              ),
+              const SizedBox(height: 2),
+              Text(s.tagline, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _toggles(BuildContext context) {
+    final t = IdTokens.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconAction(
+          icon: dark ? IdIcon.sun : IdIcon.moon,
+          label: dark ? s.lightMode : s.darkMode,
+          color: t.ink,
+          onPressed: () =>
+              widget.settings.setMode(dark ? ThemeMode.light : ThemeMode.dark),
+        ),
+        const SizedBox(width: 4),
+        Semantics(
+          button: true,
+          label: s.languageLabel,
+          child: OutlinedButton(
+            onPressed: widget.settings.toggleLanguage,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            child: Text(
+              s.otherLanguage,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sidebar(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(22),
+      children: [
+        _brand(context),
+        const SizedBox(height: 26),
+        _library(context),
+        const SizedBox(height: 22),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _toggles(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _library(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    final busy = _busy || _uploading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(
+          icon: IdIcon.library,
+          title: s.library,
+          trailing: _documents.isEmpty
+              ? null
+              : Text(
+                  s.docsCount(_documents.length),
+                  style: theme.textTheme.bodySmall,
+                ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: busy ? null : _upload,
+          icon: IdIconView(
+            IdIcon.upload,
+            size: 20,
+            color: busy ? t.inkMuted : t.onPrimary,
+          ),
+          label: Text(s.upload),
+        ),
+        if (_documents.isEmpty && !_uploading)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(s.noDocs, style: theme.textTheme.bodySmall),
+          ),
+        AnimatedSize(
+          duration: reducedMotion(context) ? Duration.zero : IdMetrics.base,
+          curve: IdMetrics.curve,
+          child: _uploading
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        label: s.preparing,
+                        value: _total > 0 ? '$_page/$_total' : null,
+                        child: IdProgressBar(
+                          value: _total > 0 ? _page / _total : null,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _total > 0 ? s.processing(_page, _total) : s.preparing,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        if (_documents.isNotEmpty) const SizedBox(height: 12),
+        for (final doc in _documents)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _DocTile(
+              doc: doc,
+              strings: s,
+              onDelete: busy ? null : () => _delete(doc),
+            ),
+          ),
+        if (_engine.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(s.engine(_engine), style: theme.textTheme.bodySmall),
+          ),
+      ],
+    );
+  }
+
+  Widget _searchBox(BuildContext context) {
+    final t = IdTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _question,
+          maxLines: 3,
+          minLines: 1,
+          style: const TextStyle(fontSize: 16.5, height: 1.5),
+          decoration: InputDecoration(
+            labelText: s.questionLabel,
+            hintText: s.questionHint,
+          ),
+          onSubmitted: _busy ? null : (_) => _ask(),
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : _ask,
+            icon: IdIconView(
+              IdIcon.search,
+              size: 20,
+              color: _busy ? t.inkMuted : t.onPrimary,
+            ),
+            label: Text(s.ask),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _workspace(BuildContext context, {required bool wide}) {
+    final theme = Theme.of(context);
+    final children = <Widget>[
+      if (!wide) ...[
+        Row(
+          children: [
+            Expanded(child: _brand(context)),
+            _toggles(context),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Panel(child: _library(context)),
+        const SizedBox(height: 20),
+      ],
+      if (wide &&
+          !(_documents.isEmpty &&
+              _result == null &&
+              _error == null &&
+              !_busy)) ...[
+        Text(s.readyTitle, style: theme.textTheme.headlineMedium),
+        const SizedBox(height: 4),
+        Text(s.readyBody, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 18),
+      ],
+      _searchBox(context),
+      const SizedBox(height: 18),
+      if (_documents.isEmpty && _result == null && _error == null && !_busy)
+        Reveal(child: _hero(context)),
+      if (_error != null)
+        Reveal(
+          child: _ErrorCard(error: _error!, strings: s),
+        ),
+      if (_busy) _Skeleton(label: s.searching),
+      if (_result != null) ..._results(context, _result!),
+    ];
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: IdMetrics.maxContentWidth),
+        child: ListView(
+          scrollCacheExtent: const ScrollCacheExtent.pixels(6000),
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? 40 : 18,
+            vertical: wide ? 36 : 18,
+          ),
+          children: children,
+        ),
+      ),
+    );
+  }
+
+  Widget _hero(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    Widget step(int n, String text) => Expanded(
+      child: Column(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: t.goldSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$n',
+              style: TextStyle(
+                color: t.gold,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
               ),
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const PagesIllustration(size: 150),
+            const SizedBox(height: 14),
+            Text(
+              s.heroTitle,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              s.heroBody,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 22),
             Row(
-              children: [
-                FilledButton.icon(
-                  onPressed: (_busy || _uploading) ? null : _upload,
-                  icon: const Icon(Icons.upload_file),
-                  label: const Text('رفع PDF'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _documents.isEmpty
-                        ? 'لا مستندات بعد. ارفع كتاباً أو بحثاً.'
-                        : '${_documents.length} مستند',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-            if (_uploading)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    LinearProgressIndicator(
-                        value: _total > 0 ? _page / _total : null),
-                    const SizedBox(height: 4),
-                    Text(
-                      _total > 0
-                          ? 'جارٍ معالجة الملف: صفحة $_page من $_total. يمكنك البحث في المستندات الحالية أثناء ذلك.'
-                          : 'جارٍ تجهيز الملف...',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            if (_documents.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final doc in _documents)
-                      InputChip(
-                        label: Text(
-                            '${doc.file} (${doc.pages} ص)'),
-                        onDeleted: (_busy || _uploading) ? null : () => _delete(doc),
-                      ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _question,
-              maxLines: 2,
-              minLines: 1,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'موضوع بحثك أو سؤالك',
-                hintText: 'مثال: أثر النوم على ترسيخ الذاكرة',
-              ),
-              onSubmitted: _busy ? null : (_) => _ask(),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _busy ? null : _ask,
-              icon: _busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.search),
-              label: const Text('ابحث'),
-            ),
-            const SizedBox(height: 12),
-            if (_error != null) _ErrorCard(error: _error!),
-            Expanded(
-              child: _result == null
-                  ? const SizedBox.shrink()
-                  : _ResultView(result: _result!),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [step(1, s.step1), step(2, s.step2), step(3, s.step3)],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  List<Widget> _results(BuildContext context, AskResult r) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    var i = 0;
+    return [
+      KeyedSubtree(
+        key: ValueKey('result-$_resultSerial'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Reveal(
+              index: i++,
+              child: SectionTitle(
+                icon: IdIcon.quote,
+                title: s.quotes,
+                trailing: Pill(
+                  text: '${r.quotes.length}',
+                  background: t.goldSoft,
+                  foreground: t.gold,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (var n = 0; n < r.quotes.length; n++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Reveal(
+                  index: i++,
+                  child: _QuoteCard(
+                    number: n + 1,
+                    quote: r.quotes[n],
+                    strings: s,
+                    onOpen: () => _openQuote(r.quotes[n]),
+                  ),
+                ),
+              ),
+            if (r.explanation != null) ...[
+              const SizedBox(height: 10),
+              Reveal(
+                index: i++,
+                child: Panel(
+                  color: t.machineSoft,
+                  borderColor: t.machine.withValues(alpha: 0.25),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionTitle(
+                        icon: IdIcon.machine,
+                        title: s.explanation,
+                        color: t.machine,
+                        trailing: Pill(
+                          text: s.machineTag,
+                          background: t.machine.withValues(alpha: 0.16),
+                          foreground: t.machine,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.ar ? r.explanationLabelAr : s.machineLabelEn,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 10),
+                      Directionality(
+                        textDirection: isRtlText(r.explanation!)
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
+                        child: SelectableText(
+                          r.explanation!,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (r.references.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Reveal(
+                index: i++,
+                child: Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionTitle(
+                        icon: IdIcon.reference,
+                        title: s.references,
+                        trailing: IconAction(
+                          icon: IdIcon.copy,
+                          label: s.copyAll,
+                          onPressed: () =>
+                              copyText(context, s, r.references.join('\n')),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      for (final ref in r.references)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Directionality(
+                            textDirection: isRtlText(ref)
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            child: SelectableText(
+                              '• $ref',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            for (final notice in r.notices)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  s.ar ? notice.ar : notice.en,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+class _DocTile extends StatelessWidget {
+  final DocumentInfo doc;
+  final Strings strings;
+  final VoidCallback? onDelete;
+  const _DocTile({
+    required this.doc,
+    required this.strings,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: t.panelRaised,
+        borderRadius: BorderRadius.circular(IdMetrics.radiusSmall + 2),
+        border: Border.all(color: t.line),
+      ),
+      child: Row(
+        children: [
+          IdIconView(IdIcon.page, size: 20, color: t.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  doc.file,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${strings.pagesShort(doc.pages)}'
+                  '${doc.ocrPages > 0 ? ' · OCR ${doc.ocrPages}' : ''}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          IconAction(
+            icon: IdIcon.trash,
+            label: strings.remove,
+            onPressed: onDelete,
+            size: 18,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuoteCard extends StatelessWidget {
+  final int number;
+  final QuoteModel quote;
+  final Strings strings;
+  final VoidCallback onOpen;
+  const _QuoteCard({
+    required this.number,
+    required this.quote,
+    required this.strings,
+    required this.onOpen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    final s = strings;
+    final rtl = isRtlText(quote.text);
+    return Panel(
+      accentStart: true,
+      padding: const EdgeInsets.fromLTRB(22, 16, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: t.goldSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '$number',
+                  style: TextStyle(
+                    color: t.gold,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  s.citation(quote.file, quote.page, quote.paragraph),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: t.ink,
+                  ),
+                ),
+              ),
+              if (quote.fromOcr) ...[
+                Pill(
+                  text: s.ocrTag,
+                  background: t.machineSoft,
+                  foreground: t.machine,
+                  icon: IdIcon.scan,
+                ),
+                const SizedBox(width: 4),
+              ],
+              IconAction(
+                icon: IdIcon.copy,
+                label: s.copy,
+                onPressed: () => copyText(
+                  context,
+                  s,
+                  '«${quote.text}» (${s.citation(quote.file, quote.page, quote.paragraph)})',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 10),
+            child: Directionality(
+              textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+              child: SelectableText(
+                quote.text,
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 19,
+                  height: 1.85,
+                  color: t.ink,
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: onOpen,
+              icon: IdIconView(IdIcon.page, size: 16, color: t.primary),
+              label: Text(
+                s.openQuote,
+                style: TextStyle(color: t.primary, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -250,26 +825,50 @@ class _HomePageState extends State<HomePage> {
 
 class _ErrorCard extends StatelessWidget {
   final ApiError error;
-  const _ErrorCard({required this.error});
+  final Strings strings;
+  const _ErrorCard({required this.error, required this.strings});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      color: scheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Panel(
+        color: t.dangerSoft,
+        borderColor: t.danger.withValues(alpha: 0.3),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(error.ar, style: TextStyle(color: scheme.onErrorContainer)),
-            if (error.suggestionsAr.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (var i = 0; i < error.suggestionsAr.length; i++)
-                Text('${i + 1}. ${error.suggestionsAr[i]}',
-                    style: TextStyle(
-                        color: scheme.onErrorContainer, fontSize: 13)),
-            ],
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: IdIconView(IdIcon.warning, color: t.danger),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strings.ar ? error.ar : error.en,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (error.suggestionsAr.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < error.suggestionsAr.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          '${i + 1}. ${error.suggestionsAr[i]}',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -277,64 +876,48 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-class _ResultView extends StatelessWidget {
-  final AskResult result;
-  const _ResultView({required this.result});
+class _Skeleton extends StatelessWidget {
+  final String label;
+  const _Skeleton({required this.label});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListView(
-      children: [
-        Text('الاقتباسات', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final quote in result.quotes)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SelectableText(quote.text),
-                  const SizedBox(height: 8),
-                  Text(
-                    quote.fromOcr
-                        ? '${quote.citation} (OCR، راجع صورة الصفحة)'
-                        : quote.citation,
-                    style: theme.textTheme.bodySmall,
+    final t = IdTokens.of(context);
+    Widget bar(double w) => Container(
+      height: 12,
+      width: w,
+      decoration: BoxDecoration(
+        color: t.line,
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      child: Pulse(
+        child: Column(
+          children: [
+            for (var i = 0; i < 2; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      bar(120),
+                      const SizedBox(height: 14),
+                      bar(double.infinity),
+                      const SizedBox(height: 10),
+                      bar(double.infinity),
+                      const SizedBox(height: 10),
+                      bar(180),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        if (result.explanation != null) ...[
-          const SizedBox(height: 12),
-          Text('الشرح', style: theme.textTheme.titleMedium),
-          Text(result.explanationLabelAr, style: theme.textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Card(
-            color: theme.colorScheme.surfaceContainerHighest,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SelectableText(result.explanation!),
-            ),
-          ),
-        ],
-        if (result.references.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text('المراجع (APA)', style: theme.textTheme.titleMedium),
-          for (final ref in result.references)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: SelectableText('• $ref'),
-            ),
-        ],
-        for (final notice in result.notices)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(notice.ar, style: theme.textTheme.bodySmall),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }
