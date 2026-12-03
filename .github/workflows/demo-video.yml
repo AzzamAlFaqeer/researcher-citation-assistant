@@ -1,0 +1,103 @@
+name: Android emulator demo video
+
+# Manual only. Runs the Flutter integration_test on a real Android emulator
+# (phone and tablet profiles, KVM-accelerated Linux runner) against the real
+# Python API seeded with the synthetic sample PDF. Captures every screen in
+# Arabic and English, light and dark, and uploads them as artifacts.
+# Linux runner minutes only; no macOS job.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phone
+            profile: Nexus 6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift || true
+          sudo apt-get clean || true
+          df -h /
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Start the API and load the sample document
+        run: |
+          pip install -r requirements-dev.txt
+          export PYTHONPATH="$PWD/src" RCA_DATA_DIR="$RUNNER_TEMP/rca" RCA_PREFER_ML=0
+          nohup python -m uvicorn rca.api:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && break; sleep 1; done
+          python scripts/seed_backend.py http://127.0.0.1:8000
+          curl -s http://127.0.0.1:8000/documents
+
+      - name: Flutter dependencies
+        run: flutter pub get
+        working-directory: flutter_app
+
+      - name: Run integration_test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          ram-size: 3072M
+          heap-size: 512M
+          disk-size: 3072M
+          disable-animations: true
+          force-avd-creation: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash scripts/run_emulator_demo.sh ${{ matrix.name }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-video-${{ matrix.name }}
+          path: flutter_app/video/*.mp4
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.name }}-api-log
+          path: ${{ runner.temp }}/api.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.name }}-logs
+          path: |
+            flutter_app/logs/drive.log
+            flutter_app/logs/logcat.txt
+          if-no-files-found: ignore
