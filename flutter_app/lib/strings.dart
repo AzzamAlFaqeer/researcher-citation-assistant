@@ -39,12 +39,26 @@ class Strings {
   String get copied => _p('تم النسخ', 'Copied');
   String get copyAll => _p('نسخ المراجع', 'Copy references');
   String get downloadWord => _p('تنزيل Word', 'Download Word');
-  String get summarizeBook => _p('لخّص الكتاب كاملاً', 'Summarize the whole book');
+  String get modeCitations =>
+      _p('التوثيق والاقتباسات', 'Citations');
+  String get modeSummary => _p('التلخيص', 'Summary');
+  String get summarizeAction => _p('لخّص المستند', 'Summarize the document');
+  String get summarizing =>
+      _p('جارٍ تلخيص المستند...', 'Summarizing the document...');
+  String get summaryTitle => _p('ملخص المستند', 'Document summary');
+  String get summaryExplainer => _p(
+    'يلخّص التطبيق المستند موضوعاً موضوعاً بحسب بنيته (الفهرس أو العناوين)، ويعرض لكل موضوع بضعة مقاطع أساسية منقولة حرفياً مع الصفحة والفقرة. التلخيص انتقاءٌ لنص الكتاب نفسه، وليس إعادة صياغة.',
+    'The app summarizes the document topic by topic following its own structure (contents page or headings), showing a few key passages per topic, quoted verbatim with page and paragraph. The summary selects the book\'s own text; it does not rewrite it.',
+  );
+  String summarySectionRange(int start, int end) =>
+      _p('صفحات $start–$end', 'pages $start–$end');
+  String get untitledSection => _p('قسم', 'Section');
   String processingEta(int page, int total, String eta) => _p(
     'جاري الدراسة... صفحة $page من $total، تبقى تقريباً $eta.',
     'Studying... page $page of $total, about $eta left.',
   );
   String get docxSaved => _p('تم حفظ ملف Word', 'Word file saved');
+  String get summaryDocName => _p('summary.docx', 'summary.docx');
   String get docxFailed => _p(
     'نعتذر منك. تعذّر حفظ ملف Word.',
     'We are sorry. The Word file could not be saved.',
