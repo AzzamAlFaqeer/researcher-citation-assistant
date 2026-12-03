@@ -34,6 +34,7 @@ String _pXml(
   String? color,
   int spaceBefore = 0,
   int spaceAfter = 120,
+  bool rule = false,
 }) {
   final rtl = _isRtl(text);
   final ppr = StringBuffer()
@@ -41,6 +42,13 @@ String _pXml(
     ..write(
       '<w:spacing w:before="$spaceBefore" w:after="$spaceAfter"/>',
     );
+  if (rule) {
+    // thin horizontal rule under the paragraph (a separator line)
+    ppr.write(
+      '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" '
+      'w:color="C9C4B8"/></w:pBdr>',
+    );
+  }
   if (rtl) ppr.write('<w:bidi/>');
   ppr.write('</w:pPr>');
   final rpr = StringBuffer('<w:rPr>');
@@ -126,7 +134,9 @@ Uint8List buildCitationsDocx({
     var cite =
         '${i + 1}. ${labels.cite(q.title ?? q.file, q.page, q.paragraph)}';
     if (q.fromOcr) cite = '$cite · ${labels.ocrTag}';
-    body.write(_pXml(cite, color: '666666', sz: 20, spaceAfter: 200));
+    body.write(_pXml(cite, color: '666666', sz: 20, spaceAfter: 80));
+    // separator line between quote blocks
+    body.write(_pXml('', rule: true, sz: 4, spaceAfter: 200));
   }
 
   if (result.explanation != null) {
