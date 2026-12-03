@@ -1,11 +1,9 @@
 import 'dart:ui' show AccessibilityFeatures;
 
-import 'package:citation_assistant/models.dart';
+import 'package:citation_assistant/api_client.dart';
 import 'package:citation_assistant/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'widget_test.dart' show FakeApi, cannedResult;
 
 class _NoMotion implements AccessibilityFeatures {
   const _NoMotion();
@@ -51,21 +49,7 @@ void main() {
       ]) {
         t.view.physicalSize = size;
         if (size.width == 1024) {
-          await t.pumpWidget(
-            CitationAssistantApp(
-              api: FakeApi(
-                askResult: cannedResult(),
-                docs: [
-                  DocumentInfo(
-                    file: 'sample.pdf',
-                    pages: 5,
-                    chunks: 5,
-                    ocrPages: 0,
-                  ),
-                ],
-              ),
-            ),
-          );
+          await t.pumpWidget(CitationAssistantApp(api: ApiClient(baseUrl: 'http://127.0.0.1:1')));
         }
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: 'at $size');
