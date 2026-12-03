@@ -57,7 +57,8 @@ META_JSON = DATA_DIR / "meta.json"
 
 class AskRequest(BaseModel):
     question: str
-    top_k: int = 5
+    top_k: int | None = None  # server scales with the library when omitted
+    whole_book: bool = False  # cover every section of the largest document
 
 
 def _error_payload(err: RCAError):
@@ -100,6 +101,7 @@ class Library:
                 self.meta = json.loads(meta_path.read_text(encoding="utf-8"))
                 self.assistant.index = VectorIndex.load(index_path, self.assistant.embedder)
                 self.assistant.references = self.meta.get("references", {})
+                self.assistant.titles = self.meta.get("titles", {})
             except Exception:
                 # state from a different engine or a damaged file: rebuild from uploads
                 self.meta = {"documents": []}
@@ -108,6 +110,7 @@ class Library:
     def _save(self):
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.meta["references"] = self.assistant.references
+        self.meta["titles"] = self.assistant.titles
         (self.data_dir / "meta.json").write_text(
             json.dumps(self.meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -225,9 +228,10 @@ class Library:
             self._rebuild()
         return True
 
-    def ask(self, question, top_k=5):
+    def ask(self, question, top_k=None, whole_book=False):
         with self.lock:
-            return self.assistant.ask(question, top_k=top_k)
+            return self.assistant.ask(
+                question, top_k=top_k, whole_book=whole_book)
 
 
 def create_app(library=None):
@@ -297,7 +301,8 @@ def create_app(library=None):
     @app.post("/ask")
     def ask(req: AskRequest):
         try:
-            answer = lib.ask(req.question, top_k=req.top_k)
+            answer = lib.ask(req.question, top_k=req.top_k,
+                             whole_book=req.whole_book)
         except RCAError as err:
             raise HTTPException(status_code=422, detail=_error_payload(err))
         return {
@@ -310,6 +315,7 @@ def create_app(library=None):
                     "paragraph": q.paragraph_label,
                     "score": round(q.score, 4),
                     "method": q.method,
+                    "title": lib.assistant.titles.get(q.file),
                 }
                 for q in answer.quotes
             ],
