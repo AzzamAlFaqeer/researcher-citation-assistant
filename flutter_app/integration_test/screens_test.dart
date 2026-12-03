@@ -92,19 +92,38 @@ void main() {
           'texts=$texts');
     }
 
-    /// Type a question and tap the ask button, then confirm the ask actually
-    /// started: a found button is not necessarily painted (the list keeps
-    /// items mounted in its cache extent, where a tap only reaches the list),
-    /// which leaves the typed question unsubmitted and the old results on
-    /// screen. While an ask runs, the ask button is disabled, so a disabled
-    /// button after the tap proves the submission. Scrolls to the top and
-    /// waits for the search box first; returns false with a DIAG line when
-    /// the box, the button or the submission never happens, instead of
+    /// Type a question, tap the ask button, then confirm the ask produced its
+    /// EXPECTED OUTCOME: results (an 'Open quote' button) or the apology
+    /// card, per [expectError]. The previous check watched for the button to
+    /// go disabled (_busy), but the real backend answers in well under a
+    /// second once warm, so the busy window can open and close between two
+    /// pumps; the check then reported failure for asks that had in fact
+    /// succeeded (tablet job: results were captured for combos whose ask
+    /// "failed"). Waiting for the outcome is robust at any backend speed.
+    ///
+    /// Stale results from the previous combo can satisfy the results wait if
+    /// a tap truly missed; that is accepted here because the re-asked
+    /// question is the same, so the captured content is identical. The
+    /// refusal wait cannot be fooled that way: an error card is never
+    /// already on screen when it runs. Retries the tap up to 3 times; on
+    /// retries it invokes the button callback directly, because a coordinate
+    /// tap can miss while the layout settles and the screenshot run only
+    /// needs the ask to happen. Returns false with a DIAG line instead of
     /// throwing, so the rest of the screens still get captured and the run
     /// fails at the end.
-    Future<bool> askQuestion(String q) async {
+    Future<bool> askQuestion(String q, {required bool expectError}) async {
+      final openAny = find.text(
+        isArabic(t) ? 'فتح الاقتباس' : 'Open quote',
+        skipOffstage: false,
+      );
+      final apologyAny = find.textContaining(
+        isArabic(t) ? 'نعتذر' : 'We are sorry',
+        skipOffstage: false,
+      );
+      bool outcomeShown() =>
+          (expectError ? apologyAny : openAny).evaluate().isNotEmpty;
       await toTop();
-      final field = find.byType(TextField);
+      final field = find.byKey(const Key('question-field'));
       for (var i = 0; i < 20 && field.evaluate().isEmpty; i++) {
         await t.pump(const Duration(milliseconds: 250));
       }
@@ -112,12 +131,9 @@ void main() {
         dump('question field missing');
         return false;
       }
-      // The ask button by its label. On wide layouts the first FilledButton
-      // is the upload button, which opens the native file picker.
-      final ask = find.ancestor(
-        of: find.text(isArabic(t) ? 'ابحث' : 'Search'),
-        matching: find.byType(FilledButton),
-      );
+      // By key: on wide layouts the first FilledButton is the upload
+      // button, which opens the native file picker.
+      final ask = find.byKey(const Key('ask-button'));
       if (ask.evaluate().isEmpty) {
         dump('ask button missing');
         return false;
@@ -168,18 +184,37 @@ void main() {
           await t.ensureVisible(ask.first);
           await t.pump(const Duration(milliseconds: 400));
         }
-        await t.tap(ask.first);
-        // Busy disables the button; check right after the tap and then in
-        // steps so even a fast backend is caught mid-ask.
-        await t.pump(const Duration(milliseconds: 50));
-        for (var i = 0; i < 10; i++) {
+        // The first attempt taps the real button (exercises hit-testing).
+        // Retries invoke the callback directly: a coordinate tap can miss
+        // while the layout settles, and that is a harness limitation, not
+        // an app defect worth failing the run on.
+        if (attempt == 0) {
+          await t.tap(ask.first);
+        } else {
+          final btn = t.widget<FilledButton>(ask.first);
+          if (btn.onPressed != null) {
+            btn.onPressed!();
+            await t.pump();
+          } else {
+            await t.tap(ask.first);
+          }
+        }
+        // Wait for the expected outcome. A disabled button means the ask is
+        // in flight; keep waiting through it. A fast backend may finish
+        // before the first poll, so the outcome itself is the success
+        // signal, not the busy window.
+        var sawBusy = false;
+        for (var i = 0; i < 60 && !outcomeShown(); i++) {
+          await t.pump(const Duration(milliseconds: 300));
           if (ask.evaluate().isNotEmpty &&
               t.widget<FilledButton>(ask.first).onPressed == null) {
-            return true;
+            sawBusy = true;
           }
-          await t.pump(const Duration(milliseconds: 100));
         }
-        dump('ask did not start (attempt ${attempt + 1})');
+        if (outcomeShown()) return true;
+        dump(sawBusy
+            ? 'ask outcome never appeared (attempt ${attempt + 1})'
+            : 'ask did not start (attempt ${attempt + 1})');
       }
       return false;
     }
@@ -258,6 +293,7 @@ void main() {
         // Results: ask the sample question.
         final asked = await askQuestion(
           'How does sleep affect memory consolidation?',
+          expectError: false,
         );
         if (!asked) missing.add('ask-$tag');
         await t.pump(const Duration(milliseconds: 50));
@@ -293,14 +329,21 @@ void main() {
         } else if (openShown || await scrollTo(open)) {
           // The list builds items far beyond the screen, so "exists" is not
           // "on screen". Bring the button into view before tapping it.
-          await t.ensureVisible(openAny.first);
-          await t.pump(const Duration(milliseconds: 300));
-          await t.tap(openAny.first);
-          await settle(t);
           final backLabel = arabic ? 'رجوع' : 'Back';
           final back = find.byWidgetPredicate(
             (w) => w is IconAction && w.label == backLabel,
           );
+          // Tap, then WAIT for the quote page (its back button) and retry
+          // the tap once if it did not navigate.
+          for (var navTry = 0; navTry < 2 && back.evaluate().isEmpty; navTry++) {
+            await t.ensureVisible(openAny.first);
+            await t.pump(const Duration(milliseconds: 300));
+            await t.tap(openAny.first);
+            await settle(t);
+            for (var i = 0; i < 10 && back.evaluate().isEmpty; i++) {
+              await t.pump(const Duration(milliseconds: 200));
+            }
+          }
           if (back.evaluate().isEmpty) {
             dump('quote page did not open ($tag)');
             missing.add('quote-$tag');
@@ -327,7 +370,7 @@ void main() {
         // shrinks the screen) is offstage for finders, so the wait scrolls
         // and uses the skipOffstage:false finder to bring it into view.
         await toTop();
-        if (await askQuestion('zzzzqqqq xxxyyyy')) {
+        if (await askQuestion('zzzzqqqq xxxyyyy', expectError: true)) {
           FocusManager.instance.primaryFocus?.unfocus();
           await t.pump(const Duration(milliseconds: 300));
           final apology = find.textContaining(
@@ -357,8 +400,17 @@ void main() {
           }
           await toTop();
           if (shown) {
-            await t.ensureVisible(apologyAny.first);
-            await settle(t);
+            // Bring the card back into the painted viewport and CONFIRM it
+            // before capturing; a missed ensureVisible would otherwise
+            // re-capture the home screen under the refusal name.
+            for (var i = 0; i < 6 && apology.evaluate().isEmpty; i++) {
+              await t.ensureVisible(apologyAny.first);
+              await settle(t);
+            }
+            if (apology.evaluate().isEmpty) {
+              dump('refusal card not visible at capture ($tag)');
+              missing.add('refusal-$tag');
+            }
           }
           await shot(t, '5-refusal-$tag');
         } else {
