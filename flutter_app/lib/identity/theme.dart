@@ -24,7 +24,7 @@ ThemeData buildIdentityTheme(Brightness brightness) {
     outline: t.line,
   );
   final base = ThemeData(brightness: brightness, useMaterial3: true);
-  const serif = 'Amiri';
+  const serif = 'Tajawal';
   TextStyle ts(double size, FontWeight w, {String? family, double? h}) =>
       TextStyle(
         fontSize: size,
