@@ -38,6 +38,8 @@ grep -ao 'SHOTMARK:[A-Za-z0-9._-]*' logs/drive.log | awk '!seen[$0]++' | while r
   [ -s "shots/$name.png" ] || adb exec-out screencap -p > "shots/$name.png" || true
 done
 tail -n 40 logs/drive.log
+echo '=== Flutter exception blocks (if any) ==='
+grep -an -A40 'EXCEPTION CAUGHT' logs/drive.log | head -150 || true
 ls -l shots || true
 adb logcat -d > logs/logcat.txt 2>&1 || true
 exit $code
