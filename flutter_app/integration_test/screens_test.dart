@@ -51,32 +51,6 @@ void main() {
           .languageCode ==
       'ar';
 
-  Future<void> setTheme(WidgetTester t, {required bool dark}) async {
-    if (isDark(t) != dark) {
-      // By label, never "first": on wide layouts the first IconAction is a
-      // library delete button.
-      final label = isArabic(t)
-          ? (dark ? 'الوضع الداكن' : 'الوضع الفاتح')
-          : (dark ? 'Dark mode' : 'Light mode');
-      await t.tap(
-        find.byWidgetPredicate((w) => w is IconAction && w.label == label),
-      );
-      await settle(t);
-    }
-  }
-
-  Future<void> setLang(WidgetTester t, {required bool arabic}) async {
-    if (isArabic(t) != arabic) {
-      await t.tap(
-        find.ancestor(
-          of: find.text(isArabic(t) ? 'English' : 'العربية'),
-          matching: find.byType(OutlinedButton),
-        ),
-      );
-      await settle(t);
-    }
-  }
-
   testWidgets('screens in ar/en and light/dark', (t) async {
     if (screencap != 'adb') await binding.convertFlutterSurfaceToImage();
     await t.pumpWidget(CitationAssistantApp(api: ApiClient()));
@@ -154,6 +128,23 @@ void main() {
         await t.enterText(field.first, q);
         FocusManager.instance.primaryFocus?.unfocus();
         await t.pump(const Duration(milliseconds: 200));
+        var entered = t.widget<TextField>(field.first).controller?.text ?? '';
+        if (entered != q) {
+          // The IME did not take the test-entered text (seen on the Android
+          // emulator: the old question stayed and was re-asked). Set the
+          // controller directly, which is deterministic.
+          t.widget<TextField>(field.first).controller?.value =
+              TextEditingValue(
+            text: q,
+            selection: TextSelection.collapsed(offset: q.length),
+          );
+          await t.pump(const Duration(milliseconds: 200));
+          entered = t.widget<TextField>(field.first).controller?.text ?? '';
+        }
+        if (entered != q) {
+          dump('entered text did not stick (attempt ${attempt + 1})');
+          continue;
+        }
         if (ask.evaluate().isEmpty) {
           dump('ask button gone');
           return false;
@@ -188,11 +179,61 @@ void main() {
     }
 
     final missing = <String>[];
+
+    /// Switch language and VERIFY it switched: a missed toggle tap (button
+    /// outside the painted viewport) silently leaves the app in the other
+    /// language, and every later label probe then looks for the wrong text.
+    Future<void> setLang({required bool arabic, required String tag}) async {
+      for (var attempt = 0; attempt < 3 && isArabic(t) != arabic; attempt++) {
+        await toTop();
+        final toggle = find.ancestor(
+          of: find.text(isArabic(t) ? 'English' : 'العربية'),
+          matching: find.byType(OutlinedButton),
+        );
+        if (toggle.evaluate().isEmpty) {
+          dump('language toggle missing ($tag)');
+          break;
+        }
+        await t.ensureVisible(toggle.first);
+        await t.pump(const Duration(milliseconds: 200));
+        await t.tap(toggle.first);
+        await settle(t);
+      }
+      if (isArabic(t) != arabic) {
+        dump('language switch failed ($tag)');
+        missing.add('lang-$tag');
+      }
+    }
+
+    Future<void> setTheme({required bool dark, required String tag}) async {
+      for (var attempt = 0; attempt < 3 && isDark(t) != dark; attempt++) {
+        await toTop();
+        // By label, never "first": on wide layouts the first IconAction is
+        // a library delete button.
+        final label = isArabic(t)
+            ? (dark ? 'الوضع الداكن' : 'الوضع الفاتح')
+            : (dark ? 'Dark mode' : 'Light mode');
+        final toggle =
+            find.byWidgetPredicate((w) => w is IconAction && w.label == label);
+        if (toggle.evaluate().isEmpty) {
+          dump('theme toggle missing ($tag)');
+          break;
+        }
+        await t.ensureVisible(toggle.first);
+        await t.pump(const Duration(milliseconds: 200));
+        await t.tap(toggle.first);
+        await settle(t);
+      }
+      if (isDark(t) != dark) {
+        dump('theme switch failed ($tag)');
+        missing.add('theme-$tag');
+      }
+    }
     for (final arabic in [true, false]) {
       for (final dark in [false, true]) {
         final tag = '${arabic ? 'ar' : 'en'}-${dark ? 'dark' : 'light'}';
-        await setLang(t, arabic: arabic);
-        await setTheme(t, dark: dark);
+        await setLang(arabic: arabic, tag: tag);
+        await setTheme(dark: dark, tag: tag);
 
         // Home: library loaded, no question asked yet.
         await toTop();
@@ -208,8 +249,22 @@ void main() {
         await shot(t, '2-loading-or-results-$tag');
         final openLabel = arabic ? 'فتح الاقتباس' : 'Open quote';
         final open = find.text(openLabel);
-        for (var i = 0; i < 40 && open.evaluate().isEmpty; i++) {
-          await t.pump(const Duration(milliseconds: 250));
+        final openAny = find.text(openLabel, skipOffstage: false);
+        // Wait for the results and scroll them into view: a mounted but
+        // unpainted button (keyboard-shrunken viewport, cache extent) is
+        // offstage for finders, so a passive wait can miss it.
+        var openShown = false;
+        for (var i = 0; i < 30 && !openShown; i++) {
+          await t.pump(const Duration(milliseconds: 300));
+          if (open.evaluate().isNotEmpty) {
+            openShown = true;
+          } else if (openAny.evaluate().isNotEmpty) {
+            await t.ensureVisible(openAny.first);
+            await t.pump(const Duration(milliseconds: 300));
+            openShown = open.evaluate().isNotEmpty;
+          } else {
+            await t.drag(mainScroll(), const Offset(0, -350));
+          }
         }
         await toTop();
         await shot(t, '3-results-$tag');
@@ -219,12 +274,12 @@ void main() {
         // end instead.
         if (!asked) {
           dump('sample question was not asked ($tag)');
-        } else if (await scrollTo(open)) {
+        } else if (openShown || await scrollTo(open)) {
           // The list builds items far beyond the screen, so "exists" is not
           // "on screen". Bring the button into view before tapping it.
-          await t.ensureVisible(open.first);
+          await t.ensureVisible(openAny.first);
           await t.pump(const Duration(milliseconds: 300));
-          await t.tap(open.first);
+          await t.tap(openAny.first);
           await settle(t);
           final backLabel = arabic ? 'رجوع' : 'Back';
           final back = find.byWidgetPredicate(
@@ -250,27 +305,51 @@ void main() {
         }
 
         // Error card: a question nothing matches. Both backends answer with
-        // an apology, so wait for the error panel by its text before the
-        // shot; without the wait the shot can capture the stale results.
+        // an apology, so wait for the error panel by its text and scroll it
+        // into view before the shot. A passive wait is not enough: a mounted
+        // panel outside the painted viewport (e.g. while the soft keyboard
+        // shrinks the screen) is offstage for finders, so the wait scrolls
+        // and uses the skipOffstage:false finder to bring it into view.
         await toTop();
         if (await askQuestion('zzzzqqqq xxxyyyy')) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          await t.pump(const Duration(milliseconds: 300));
           final apology = find.textContaining(
             arabic ? 'نعتذر' : 'We are sorry',
           );
-          for (var i = 0; i < 40 && apology.evaluate().isEmpty; i++) {
-            await t.pump(const Duration(milliseconds: 250));
+          final apologyAny = find.textContaining(
+            arabic ? 'نعتذر' : 'We are sorry',
+            skipOffstage: false,
+          );
+          var shown = false;
+          for (var i = 0; i < 24 && !shown; i++) {
+            if (apology.evaluate().isNotEmpty) {
+              shown = true;
+              break;
+            }
+            if (apologyAny.evaluate().isNotEmpty) {
+              // Mounted but not painted: scroll it into the viewport.
+              await t.ensureVisible(apologyAny.first);
+            } else {
+              await t.drag(mainScroll(), const Offset(0, -350));
+            }
+            await t.pump(const Duration(milliseconds: 300));
           }
-          if (apology.evaluate().isEmpty) {
+          if (!shown) {
             dump('refusal error card missing ($tag)');
             missing.add('refusal-$tag');
           }
           await toTop();
+          if (shown) {
+            await t.ensureVisible(apologyAny.first);
+            await settle(t);
+          }
           await shot(t, '5-refusal-$tag');
         } else {
           missing.add('refusal-ask-$tag');
         }
       }
     }
-    expect(missing, isEmpty, reason: 'open-quote button not found');
+    expect(missing, isEmpty, reason: 'screens not captured: \$missing');
   });
 }
