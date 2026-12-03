@@ -74,9 +74,16 @@ void main() {
     // Entries are STORED (uncompressed), so the XML is visible verbatim.
     final xml = utf8.decode(bytes, allowMalformed: true);
     expect(xml, contains('Sleep plays a central role'));
-    expect(xml, contains('sample.pdf'));
+    // citations prefer the real title over the file name
+    expect(xml, contains('Sample Research Collection'));
+    expect(xml, isNot(contains('sample.pdf — p.')));
     expect(xml, contains('R. Searcher (2024)'));
     expect(xml, contains('Machine-generated summary'));
+    // the verbatim digest sentence carries its own source marker
+    expect(
+      xml,
+      contains('(Sample Research Collection — p. 1, para. 1-2)'),
+    );
   });
 
   testWidgets('Download Word button saves a docx and confirms', (tester) async {
