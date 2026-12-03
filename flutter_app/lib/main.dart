@@ -87,6 +87,21 @@ class _HomePageState extends State<HomePage> {
   bool _uploading = false;
   int _page = 0;
   int _total = 0;
+  DateTime? _progressStart;
+  int _progressBase = 0;
+
+  /// Approximate remaining time as m:ss, from the observed page rate.
+  String? get _eta {
+    final start = _progressStart;
+    if (start == null || _total <= 0 || _page <= _progressBase) return null;
+    final elapsed = DateTime.now().difference(start).inMilliseconds / 1000;
+    if (elapsed <= 0) return null;
+    final rate = (_page - _progressBase) / elapsed;
+    if (rate <= 0) return null;
+    final left = ((_total - _page) / rate).ceil();
+    if (left <= 0) return null;
+    return '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
+  }
   String _engine = '';
 
   Strings get s => widget.settings.strings;
@@ -141,6 +156,8 @@ class _HomePageState extends State<HomePage> {
       _uploading = true;
       _page = 0;
       _total = 0;
+      _progressStart = null;
+      _progressBase = 0;
       _error = null;
     });
     try {
@@ -151,6 +168,10 @@ class _HomePageState extends State<HomePage> {
         onProgress: (page, total) {
           if (mounted) {
             setState(() {
+              if (_progressStart == null && page > 0) {
+                _progressStart = DateTime.now();
+                _progressBase = page;
+              }
               _page = page;
               _total = total;
             });
@@ -165,14 +186,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _ask() async {
+  Future<void> _ask({bool wholeBook = false}) async {
     setState(() {
       _busy = true;
       _error = null;
       _result = null;
     });
     try {
-      final result = await widget.api.ask(_question.text);
+      final result =
+          await widget.api.ask(_question.text, wholeBook: wholeBook);
       if (mounted) {
         setState(() {
           _result = result;
@@ -387,7 +409,11 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _total > 0 ? s.processing(_page, _total) : s.preparing,
+                  _total > 0
+                      ? (_eta != null
+                          ? s.processingEta(_page, _total, _eta!)
+                          : s.processing(_page, _total))
+                      : s.preparing,
                   style: theme.textTheme.bodySmall,
                 ),
               ],
@@ -419,17 +445,26 @@ class _HomePageState extends State<HomePage> {
           onSubmitted: _busy ? null : (_) => _ask(),
         ),
         const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton.icon(
-            onPressed: _busy ? null : _ask,
-            icon: IdIconView(
-              IdIcon.search,
-              size: 20,
-              color: _busy ? t.inkMuted : t.onPrimary,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _ask(wholeBook: true),
+              icon: IdIconView(IdIcon.library, size: 20, color: t.primary),
+              label: Text(s.summarizeBook),
             ),
-            label: Text(s.ask),
-          ),
+            FilledButton.icon(
+              onPressed: _busy ? null : () => _ask(),
+              icon: IdIconView(
+                IdIcon.search,
+                size: 20,
+                color: _busy ? t.inkMuted : t.onPrimary,
+              ),
+              label: Text(s.ask),
+            ),
+          ],
         ),
       ],
     );
@@ -847,7 +882,7 @@ class _QuoteCard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  s.citation(quote.file, quote.page, quote.paragraph),
+                  s.citation(quote.title ?? quote.file, quote.page, quote.paragraph),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: t.ink,
@@ -869,7 +904,7 @@ class _QuoteCard extends StatelessWidget {
                 onPressed: () => copyText(
                   context,
                   s,
-                  '«${quote.text}» (${s.citation(quote.file, quote.page, quote.paragraph)})',
+                  '«${quote.text}» (${s.citation(quote.title ?? quote.file, quote.page, quote.paragraph)})',
                 ),
               ),
             ],
