@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +84,10 @@ class _HomePageState extends State<HomePage> {
   List<DocumentInfo> _documents = [];
   AskResult? _result;
   int _resultSerial = 0;
+  // 0 = citations, 1 = summary
+  int _mode = 0;
+  SummaryResult? _summary;
+  int _summarySerial = 0;
   ApiError? _error;
   bool _busy = false;
   bool _uploading = false;
@@ -183,6 +189,27 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _summarize() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _summary = null;
+    });
+    try {
+      final summary = await widget.api.summarize();
+      if (mounted) {
+        setState(() {
+          _summary = summary;
+          _summarySerial++;
+        });
+      }
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -445,26 +472,54 @@ class _HomePageState extends State<HomePage> {
           onSubmitted: _busy ? null : (_) => _ask(),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _ask(wholeBook: true),
-              icon: IdIconView(IdIcon.library, size: 20, color: t.primary),
-              label: Text(s.summarizeBook),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : () => _ask(),
+            icon: IdIconView(
+              IdIcon.search,
+              size: 20,
+              color: _busy ? t.inkMuted : t.onPrimary,
             ),
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _ask(),
-              icon: IdIconView(
-                IdIcon.search,
-                size: 20,
-                color: _busy ? t.inkMuted : t.onPrimary,
-              ),
-              label: Text(s.ask),
+            label: Text(s.ask),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _modeToggle(BuildContext context) {
+    return SegmentedButton<int>(
+      segments: [
+        ButtonSegment<int>(value: 0, label: Text(s.modeCitations)),
+        ButtonSegment<int>(value: 1, label: Text(s.modeSummary)),
+      ],
+      selected: {_mode},
+      onSelectionChanged: _busy
+          ? null
+          : (selection) => setState(() => _mode = selection.first),
+    );
+  }
+
+  Widget _summaryBox(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(s.summaryExplainer, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: _busy || _documents.isEmpty ? null : _summarize,
+            icon: IdIconView(
+              IdIcon.library,
+              size: 20,
+              color: _busy ? t.inkMuted : t.onPrimary,
             ),
-          ],
+            label: Text(s.summarizeAction),
+          ),
         ),
       ],
     );
@@ -473,6 +528,11 @@ class _HomePageState extends State<HomePage> {
   Widget _workspace(BuildContext context, {required bool wide}) {
     final theme = Theme.of(context);
     final children = <Widget>[
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: _modeToggle(context),
+      ),
+      const SizedBox(height: 16),
       if (!wide) ...[
         if (MediaQuery.sizeOf(context).width < IdMetrics.narrowHeaderWidth) ...[
           _brand(context),
@@ -489,12 +549,15 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         const SizedBox(height: 16),
-        _searchBox(context),
-        const SizedBox(height: 16),
+        if (_mode == 0) ...[
+          _searchBox(context),
+          const SizedBox(height: 16),
+        ],
         Panel(child: _library(context)),
         const SizedBox(height: 16),
       ],
       if (wide &&
+          _mode == 0 &&
           !(_documents.isEmpty &&
               _result == null &&
               _error == null &&
@@ -504,18 +567,33 @@ class _HomePageState extends State<HomePage> {
         Text(s.readyBody, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
       ],
-      if (wide) ...[
+      if (wide && _mode == 0) ...[
         _searchBox(context),
         const SizedBox(height: 16),
       ],
-      if (_documents.isEmpty && _result == null && _error == null && !_busy)
-        Reveal(child: _hero(context)),
-      if (_error != null)
-        Reveal(
-          child: _ErrorCard(error: _error!, strings: s),
-        ),
-      if (_busy) _Skeleton(label: s.searching),
-      if (_result != null) ..._results(context, _result!),
+      if (_mode == 1) ...[
+        if (wide || _documents.isNotEmpty) ...[
+          _summaryBox(context),
+          const SizedBox(height: 16),
+        ],
+        if (_documents.isEmpty && _summary == null && _error == null && !_busy)
+          Reveal(child: _hero(context)),
+        if (_error != null)
+          Reveal(
+            child: _ErrorCard(error: _error!, strings: s),
+          ),
+        if (_busy) _Skeleton(label: s.summarizing),
+        if (_summary != null) ..._summaryResults(context, _summary!),
+      ] else ...[
+        if (_documents.isEmpty && _result == null && _error == null && !_busy)
+          Reveal(child: _hero(context)),
+        if (_error != null)
+          Reveal(
+            child: _ErrorCard(error: _error!, strings: s),
+          ),
+        if (_busy) _Skeleton(label: s.searching),
+        if (_result != null) ..._results(context, _result!),
+      ],
     ];
     return Center(
       child: ConstrainedBox(
@@ -594,29 +672,28 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _downloadDocx(AskResult r) async {
-    final bytes = buildCitationsDocx(
-      question: _question.text,
-      result: r,
-      arabic: s.ar,
-      labels: DocxText(
-        appTitle: s.appTitle,
-        questionLabel: s.questionLabel,
-        quotesLabel: s.quotes,
-        explanationLabel: s.explanation,
-        referencesLabel: s.references,
-        noticesLabel: s.docNotices,
-        machineNote: s.ar ? r.explanationLabelAr : s.machineLabelEn,
-        ocrTag: s.ocrTag,
-        footerNote: s.docxFooter,
-        cite: s.citation,
-      ),
-    );
+  DocxText _docxLabels({String? machineNote}) => DocxText(
+    appTitle: s.appTitle,
+    questionLabel: s.questionLabel,
+    quotesLabel: s.quotes,
+    explanationLabel: s.explanation,
+    referencesLabel: s.references,
+    noticesLabel: s.docNotices,
+    machineNote: machineNote ?? s.machineLabelEn,
+    ocrTag: s.ocrTag,
+    footerNote: s.docxFooter,
+    cite: s.citation,
+    summaryTitle: s.summaryTitle,
+    untitledSection: s.untitledSection,
+    pageRange: s.summarySectionRange,
+  );
+
+  Future<void> _saveDocx(Uint8List bytes, String fileName) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final saved = await FilePicker.platform.saveFile(
         dialogTitle: s.downloadWord,
-        fileName: 'citations.docx',
+        fileName: fileName,
         bytes: bytes,
       );
       if (saved == null) return; // user cancelled the save dialog
@@ -636,6 +713,118 @@ class _HomePageState extends State<HomePage> {
         ),
       );
     }
+  }
+
+  Future<void> _downloadDocx(AskResult r) async {
+    final bytes = buildCitationsDocx(
+      question: _question.text,
+      result: r,
+      arabic: s.ar,
+      labels: _docxLabels(
+        machineNote: s.ar ? r.explanationLabelAr : s.machineLabelEn,
+      ),
+    );
+    await _saveDocx(bytes, 'citations.docx');
+  }
+
+  Future<void> _downloadSummaryDocx(SummaryResult r) async {
+    final bytes = buildSummaryDocx(
+      result: r,
+      arabic: s.ar,
+      labels: _docxLabels(),
+    );
+    await _saveDocx(bytes, s.summaryDocName);
+  }
+
+  List<Widget> _summaryResults(BuildContext context, SummaryResult r) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    var i = 0;
+    return [
+      KeyedSubtree(
+        key: ValueKey('summary-$_summarySerial'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Reveal(
+              index: i++,
+              child: SectionTitle(
+                icon: IdIcon.library,
+                title: s.summaryTitle,
+                trailing: Pill(
+                  text: '\u2068${r.title ?? r.file}\u2069',
+                  background: t.goldSoft,
+                  foreground: t.gold,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final section in r.sections)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Reveal(
+                  index: i++,
+                  child: _SummarySectionCard(
+                    section: section,
+                    result: r,
+                    strings: s,
+                  ),
+                ),
+              ),
+            Reveal(
+              index: i++,
+              child: Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionTitle(
+                      icon: IdIcon.reference,
+                      title: s.references,
+                      trailing: IconAction(
+                        icon: IdIcon.copy,
+                        label: s.copyAll,
+                        onPressed: () => copyText(context, s, r.reference),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Directionality(
+                      textDirection: isRtlText(r.reference)
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      child: SelectableText(
+                        '• ${r.reference}',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Reveal(
+              index: i++,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.icon(
+                  onPressed: () => _downloadSummaryDocx(r),
+                  icon: IdIconView(IdIcon.page, size: 20, color: t.onPrimary),
+                  label: Text(s.downloadWord),
+                ),
+              ),
+            ),
+            for (final notice in r.notices)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  s.ar ? notice.ar : notice.en,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    ];
   }
 
   List<Widget> _results(BuildContext context, AskResult r) {
@@ -776,6 +965,90 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     ];
+  }
+}
+
+class _SummarySectionCard extends StatelessWidget {
+  final SummarySection section;
+  final SummaryResult result;
+  final Strings strings;
+  const _SummarySectionCard({
+    required this.section,
+    required this.result,
+    required this.strings,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = IdTokens.of(context);
+    final theme = Theme.of(context);
+    final s = strings;
+    final name = section.title == null
+        ? '${s.untitledSection} ${section.index}'
+        : '${section.index}. ${section.title}';
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '\u2068$name\u2069',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            s.summarySectionRange(section.pageStart, section.pageEnd),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          for (var n = 0; n < section.passages.length; n++) ...[
+            if (n > 0)
+              Divider(color: t.line, height: 24),
+            Builder(
+              builder: (context) {
+                final p = section.passages[n];
+                final rtl = isRtlText(p.text);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Directionality(
+                      textDirection:
+                          rtl ? TextDirection.rtl : TextDirection.ltr,
+                      child: SelectableText(
+                        '\u00AB${p.text}\u00BB',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            s.citation(
+                              result.title ?? result.file,
+                              p.page,
+                              p.paragraph,
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        if (p.fromOcr)
+                          Pill(
+                            text: s.ocrTag,
+                            background: t.machine.withValues(alpha: 0.16),
+                            foreground: t.machine,
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
