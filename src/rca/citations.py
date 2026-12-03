@@ -14,6 +14,12 @@ def _year(metadata):
     return match.group(1) if match else None
 
 
+def display_title(metadata):
+    """The document's real title from PDF metadata, or None when absent."""
+    metadata = metadata or {}
+    return (metadata.get("title") or "").strip() or None
+
+
 def apa_reference(metadata, filename):
     """e.g. 'Smith, J. (2020). Deep work.' or 'Deep work. (n.d.).'"""
     metadata = metadata or {}
