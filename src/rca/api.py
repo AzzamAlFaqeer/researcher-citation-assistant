@@ -61,6 +61,10 @@ class AskRequest(BaseModel):
     whole_book: bool = False  # cover every section of the largest document
 
 
+class SummarizeRequest(BaseModel):
+    file: str | None = None  # default: the largest document
+
+
 def _error_payload(err: RCAError):
     return {
         "ar": err.short_message("ar"),
@@ -102,6 +106,9 @@ class Library:
                 self.assistant.index = VectorIndex.load(index_path, self.assistant.embedder)
                 self.assistant.references = self.meta.get("references", {})
                 self.assistant.titles = self.meta.get("titles", {})
+                self.assistant.structures = {
+                    k: ([tuple(s) for s in v[0]], v[1])
+                    for k, v in self.meta.get("structures", {}).items()}
             except Exception:
                 # state from a different engine or a damaged file: rebuild from uploads
                 self.meta = {"documents": []}
@@ -111,6 +118,7 @@ class Library:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.meta["references"] = self.assistant.references
         self.meta["titles"] = self.assistant.titles
+        self.meta["structures"] = self.assistant.structures
         (self.data_dir / "meta.json").write_text(
             json.dumps(self.meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
@@ -233,6 +241,10 @@ class Library:
             return self.assistant.ask(
                 question, top_k=top_k, whole_book=whole_book)
 
+    def summarize(self, file=None):
+        with self.lock:
+            return self.assistant.summarize(file)
+
 
 def create_app(library=None):
     app = FastAPI(title="Researcher Citation Assistant API", version="0.2.0")
@@ -323,6 +335,43 @@ def create_app(library=None):
             "explanation_label": {"ar": answer.explanation_label[0], "en": answer.explanation_label[1]},
             "references": answer.references,
             "notices": [{"ar": ar, "en": en} for ar, en in answer.notices],
+        }
+
+    @app.post("/summarize")
+    def summarize(req: SummarizeRequest):
+        if req.file is not None and all(
+                d["file"] != req.file for d in lib.documents()):
+            raise HTTPException(status_code=404, detail={
+                "ar": "الملف غير موجود.", "en": "File not found."})
+        try:
+            doc = lib.summarize(req.file)
+        except RCAError as err:
+            raise HTTPException(status_code=422, detail=_error_payload(err))
+        return {
+            "file": doc.file,
+            "title": lib.assistant.titles.get(doc.file),
+            "pages": doc.pages,
+            "structure": doc.structure,
+            "sections": [
+                {
+                    "index": s.index,
+                    "title": s.title,
+                    "page_start": s.page_start,
+                    "page_end": s.page_end,
+                    "passages": [
+                        {
+                            "text": q.text,
+                            "page": q.page,
+                            "paragraph": q.paragraph_label,
+                            "method": q.method,
+                        }
+                        for q in s.passages
+                    ],
+                }
+                for s in doc.sections
+            ],
+            "reference": doc.reference,
+            "notices": [{"ar": ar, "en": en} for ar, en in doc.notices],
         }
 
     return app
