@@ -11,9 +11,17 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeApi implements Api {
   AskResult? askResult;
   ApiError? askError;
+  SummaryResult? summaryResult;
+  ApiError? summaryError;
   List<DocumentInfo> docs;
 
-  FakeApi({this.askResult, this.askError, this.docs = const []});
+  FakeApi({
+    this.askResult,
+    this.askError,
+    this.summaryResult,
+    this.summaryError,
+    this.docs = const [],
+  });
 
   @override
   Future<String> health() async => 'keyword-v3';
@@ -33,6 +41,12 @@ class FakeApi implements Api {
   Future<AskResult> ask(String question, {bool wholeBook = false}) async {
     if (askError != null) throw askError!;
     return askResult!;
+  }
+
+  @override
+  Future<SummaryResult> summarize({String? file}) async {
+    if (summaryError != null) throw summaryError!;
+    return summaryResult!;
   }
 
   @override
@@ -57,6 +71,56 @@ AskResult cannedResult() => AskResult(
   explanationLabelAr: 'شرح آلي مستخرج من المقاطع أعلاه، وليس نصاً من المرجع.',
   references: const ['R. Searcher (2024). Sample Research Collection.'],
   notices: const [],
+);
+
+SummaryResult cannedSummary() => SummaryResult(
+  file: 'sample.pdf',
+  title: 'Sample Research Collection',
+  pages: 8,
+  structure: 'outline',
+  sections: [
+    SummarySection(
+      index: 1,
+      title: 'Sleep and memory',
+      pageStart: 1,
+      pageEnd: 4,
+      passages: [
+        SummaryPassage(
+          text: 'Sleep plays a central role in memory consolidation during the night.',
+          page: 1,
+          paragraph: '1',
+          method: 'text',
+        ),
+        SummaryPassage(
+          text: 'Experiments show that a night of sleep after learning improves recall.',
+          page: 3,
+          paragraph: '2',
+          method: 'text',
+        ),
+      ],
+    ),
+    SummarySection(
+      index: 2,
+      title: 'Note-taking',
+      pageStart: 5,
+      pageEnd: 8,
+      passages: [
+        SummaryPassage(
+          text: 'Taking notes by hand appears to support learning differently from typing.',
+          page: 6,
+          paragraph: '1',
+          method: 'text',
+        ),
+      ],
+    ),
+  ],
+  reference: 'R. Searcher (2024). Sample Research Collection.',
+  notices: [
+    Notice(
+      ar: 'طريقة البنية: فهرس المستند (الإشارات المرجعية).',
+      en: 'Structure: document outline (bookmarks).',
+    ),
+  ],
 );
 
 void main() {
@@ -240,6 +304,68 @@ void main() {
         .toList();
     expect(opacity, isNotEmpty);
     expect(opacity.every((o) => o == 1), isTrue);
+  });
+
+  testWidgets('summary mode summarizes and shows sections with citations', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      CitationAssistantApp(
+        api: FakeApi(
+          summaryResult: cannedSummary(),
+          docs: [
+            DocumentInfo(file: 'sample.pdf', pages: 8, chunks: 12, ocrPages: 0),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // the citation search field is visible in the default mode
+    expect(find.text('ابحث'), findsOneWidget);
+    // switch to summary mode
+    await tester.tap(find.text('التلخيص'));
+    await tester.pumpAndSettle();
+    expect(find.text('ابحث'), findsNothing);
+    expect(find.text('لخّص المستند'), findsOneWidget);
+    await tester.tap(find.text('لخّص المستند'));
+    await tester.pumpAndSettle();
+    expect(find.text('ملخص المستند'), findsOneWidget);
+    expect(find.textContaining('1. Sleep and memory'), findsOneWidget);
+    expect(find.textContaining('صفحات 1–4'), findsOneWidget);
+    expect(find.textContaining('2. Note-taking'), findsOneWidget);
+    expect(find.textContaining('Sleep plays a central role'), findsWidgets);
+    expect(find.textContaining('صفحة 3'), findsOneWidget);
+    expect(find.text('تنزيل Word'), findsOneWidget);
+    // the structure notice is shown
+    expect(find.textContaining('طريقة البنية'), findsOneWidget);
+    // switching back restores the citation screen
+    await tester.tap(find.text('التوثيق والاقتباسات'));
+    await tester.pumpAndSettle();
+    expect(find.text('ابحث'), findsOneWidget);
+  });
+
+  testWidgets('summary errors render as a polite apology', (tester) async {
+    await tester.pumpWidget(
+      CitationAssistantApp(
+        api: FakeApi(
+          summaryError: ApiError(
+            ar: 'نعتذر منك. لا توجد مستندات لتلخيصها.',
+            en: 'We are sorry. No documents to summarize.',
+            suggestionsAr: const ['ارفع مستنداً أولاً.'],
+          ),
+          docs: [
+            DocumentInfo(file: 'sample.pdf', pages: 8, chunks: 12, ocrPages: 0),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التلخيص'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('لخّص المستند'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('نعتذر'), findsOneWidget);
+    expect(find.textContaining('ارفع مستنداً'), findsOneWidget);
   });
 
   testWidgets('every identity icon paints without errors', (tester) async {
