@@ -28,6 +28,7 @@ class QuoteModel {
   final String paragraph;
   final double score;
   final String method;
+  final String? title; // real title from PDF metadata, when the backend has one
 
   QuoteModel({
     required this.text,
@@ -36,6 +37,7 @@ class QuoteModel {
     required this.paragraph,
     required this.score,
     required this.method,
+    this.title,
   });
 
   factory QuoteModel.fromJson(Map<String, dynamic> json) => QuoteModel(
@@ -45,6 +47,7 @@ class QuoteModel {
     paragraph: json['paragraph'] as String,
     score: (json['score'] as num).toDouble(),
     method: json['method'] as String? ?? 'text',
+    title: json['title'] as String?,
   );
 
   String get citation => '$file — صفحة $page، فقرة $paragraph';
