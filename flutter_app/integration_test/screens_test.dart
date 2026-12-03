@@ -83,34 +83,23 @@ void main() {
     await settle(t, 5);
     await t.pump(const Duration(seconds: 2));
 
-    // The page list: the Scrollable inside the main ListView, not the one
-    // inside the text field.
-    final scroll = find
+    // The workspace list's Scrollable. On wide layouts the sidebar is also a
+    // ListView and sorts FIRST in the tree, so ".first" would target the
+    // sidebar: toTop() would leave the workspace scrolled down and the search
+    // box, kept mounted only by the cache extent, counts as offstage for
+    // finders ("Bad state: No element" in enterText). The workspace list is
+    // always the LAST ListView on the home screen. Resolved on each call
+    // because routes change the tree.
+    Finder mainScroll() => find
         .descendant(
-          of: find.byType(ListView).first,
+          of: find.byType(ListView).last,
           matching: find.byType(Scrollable),
         )
         .first;
 
     Future<void> toTop() async {
-      await t.drag(scroll, const Offset(0, 4000));
+      await t.drag(mainScroll(), const Offset(0, 4000));
       await settle(t);
-    }
-
-    /// Type a question and tap the ask button, then wait for the answer or
-    /// the error card to replace the loading skeleton.
-    Future<void> askQuestion(String q) async {
-      await t.enterText(find.byType(TextField).first, q);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await t.pump(const Duration(milliseconds: 200));
-      // The ask button by its label. On wide layouts the first FilledButton
-      // is the upload button, which opens the native file picker.
-      await t.tap(
-        find.ancestor(
-          of: find.text(isArabic(t) ? 'ابحث' : 'Search'),
-          matching: find.byType(FilledButton),
-        ),
-      );
     }
 
     /// Print what is on screen so a failing run explains itself.
@@ -124,14 +113,75 @@ void main() {
           .toList();
       // ignore: avoid_print
       print('DIAG $why: TextButton=${find.byType(TextButton).evaluate().length} '
+          'TextField=${find.byType(TextField, skipOffstage: false).evaluate().length}'
+          '(onstage ${find.byType(TextField).evaluate().length}) '
           'texts=$texts');
+    }
+
+    /// Type a question and tap the ask button, then confirm the ask actually
+    /// started: a found button is not necessarily painted (the list keeps
+    /// items mounted in its cache extent, where a tap only reaches the list),
+    /// which leaves the typed question unsubmitted and the old results on
+    /// screen. While an ask runs, the ask button is disabled, so a disabled
+    /// button after the tap proves the submission. Scrolls to the top and
+    /// waits for the search box first; returns false with a DIAG line when
+    /// the box, the button or the submission never happens, instead of
+    /// throwing, so the rest of the screens still get captured and the run
+    /// fails at the end.
+    Future<bool> askQuestion(String q) async {
+      await toTop();
+      final field = find.byType(TextField);
+      for (var i = 0; i < 20 && field.evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
+      if (field.evaluate().isEmpty) {
+        dump('question field missing');
+        return false;
+      }
+      // The ask button by its label. On wide layouts the first FilledButton
+      // is the upload button, which opens the native file picker.
+      final ask = find.ancestor(
+        of: find.text(isArabic(t) ? 'ابحث' : 'Search'),
+        matching: find.byType(FilledButton),
+      );
+      if (ask.evaluate().isEmpty) {
+        dump('ask button missing');
+        return false;
+      }
+      for (var attempt = 0; attempt < 3; attempt++) {
+        await t.ensureVisible(field.first);
+        await t.pump(const Duration(milliseconds: 200));
+        await t.enterText(field.first, q);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await t.pump(const Duration(milliseconds: 200));
+        if (ask.evaluate().isEmpty) {
+          dump('ask button gone');
+          return false;
+        }
+        // Bring the button into the painted viewport before tapping it.
+        await t.ensureVisible(ask.first);
+        await t.pump(const Duration(milliseconds: 200));
+        await t.tap(ask.first);
+        // Busy disables the button; check right after the tap and then in
+        // steps so even a fast backend is caught mid-ask.
+        await t.pump(const Duration(milliseconds: 50));
+        for (var i = 0; i < 10; i++) {
+          if (ask.evaluate().isNotEmpty &&
+              t.widget<FilledButton>(ask.first).onPressed == null) {
+            return true;
+          }
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        dump('ask did not start (attempt ${attempt + 1})');
+      }
+      return false;
     }
 
     /// Scroll down in steps until [target] exists; false if it never shows.
     Future<bool> scrollTo(Finder target) async {
       for (var i = 0; i < 40; i++) {
         if (target.evaluate().isNotEmpty) return true;
-        await t.drag(scroll, const Offset(0, -400));
+        await t.drag(mainScroll(), const Offset(0, -400));
         await t.pump(const Duration(milliseconds: 100));
       }
       return target.evaluate().isNotEmpty;
@@ -149,7 +199,10 @@ void main() {
         await shot(t, '1-home-$tag');
 
         // Results: ask the sample question.
-        await askQuestion('How does sleep affect memory consolidation?');
+        final asked = await askQuestion(
+          'How does sleep affect memory consolidation?',
+        );
+        if (!asked) missing.add('ask-$tag');
         await t.pump(const Duration(milliseconds: 50));
         await t.pump(const Duration(milliseconds: 150));
         await shot(t, '2-loading-or-results-$tag');
@@ -164,7 +217,9 @@ void main() {
         // Quote page. A missing button is recorded, not fatal, so the other
         // screens still get captured; the check below fails the test at the
         // end instead.
-        if (await scrollTo(open)) {
+        if (!asked) {
+          dump('sample question was not asked ($tag)');
+        } else if (await scrollTo(open)) {
           // The list builds items far beyond the screen, so "exists" is not
           // "on screen". Bring the button into view before tapping it.
           await t.ensureVisible(open.first);
@@ -194,12 +249,26 @@ void main() {
           missing.add(tag);
         }
 
-        // Error card: a question nothing matches.
+        // Error card: a question nothing matches. Both backends answer with
+        // an apology, so wait for the error panel by its text before the
+        // shot; without the wait the shot can capture the stale results.
         await toTop();
-        await askQuestion('zzzzqqqq xxxxyyyy');
-        await t.pump(const Duration(seconds: 3));
-        await toTop();
-        await shot(t, '5-refusal-$tag');
+        if (await askQuestion('zzzzqqqq xxxyyyy')) {
+          final apology = find.textContaining(
+            arabic ? 'نعتذر' : 'We are sorry',
+          );
+          for (var i = 0; i < 40 && apology.evaluate().isEmpty; i++) {
+            await t.pump(const Duration(milliseconds: 250));
+          }
+          if (apology.evaluate().isEmpty) {
+            dump('refusal error card missing ($tag)');
+            missing.add('refusal-$tag');
+          }
+          await toTop();
+          await shot(t, '5-refusal-$tag');
+        } else {
+          missing.add('refusal-ask-$tag');
+        }
       }
     }
     expect(missing, isEmpty, reason: 'open-quote button not found');
