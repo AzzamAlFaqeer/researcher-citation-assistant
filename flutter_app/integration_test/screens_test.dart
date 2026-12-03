@@ -149,9 +149,25 @@ void main() {
           dump('ask button gone');
           return false;
         }
+        // Wait for the keyboard to be fully gone before aiming the tap. Its
+        // close animation shifts the layout for several hundred ms; a tap
+        // issued mid-shift can land where the button was a frame earlier (or
+        // be swallowed), which leaves the question unsubmitted. Seen as the
+        // flaky 'ask did not start' branch on the emulator.
+        for (var i = 0; i < 40 && t.view.viewInsets.bottom > 0; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
         // Bring the button into the painted viewport before tapping it.
         await t.ensureVisible(ask.first);
-        await t.pump(const Duration(milliseconds: 200));
+        await t.pump(const Duration(milliseconds: 400));
+        // If the layout settled away from the button after the keyboard
+        // closed, scroll it back into view before tapping.
+        final screen =
+            Offset.zero & (t.view.physicalSize / t.view.devicePixelRatio);
+        if (!screen.contains(t.getCenter(ask.first))) {
+          await t.ensureVisible(ask.first);
+          await t.pump(const Duration(milliseconds: 400));
+        }
         await t.tap(ask.first);
         // Busy disables the button; check right after the tap and then in
         // steps so even a fast backend is caught mid-ask.
