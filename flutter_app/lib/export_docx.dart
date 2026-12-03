@@ -53,6 +53,32 @@ String _pXml(
   return '<w:p>$ppr<w:r>$rpr<w:t xml:space="preserve">${_esc(text)}</w:t></w:r></w:p>';
 }
 
+/// Split a digest into sentences, keeping the terminator with each one.
+List<String> _sentences(String text) {
+  final re = RegExp(r'[.!?؟]\s+');
+  final out = <String>[];
+  var start = 0;
+  for (final m in re.allMatches(text)) {
+    out.add(text.substring(start, m.end).trim());
+    start = m.end;
+  }
+  final tail = text.substring(start).trim();
+  if (tail.isNotEmpty) out.add(tail);
+  return out.where((s) => s.isNotEmpty).toList();
+}
+
+String _flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// The quote a digest sentence was copied from, found by verbatim match
+/// (the explanation is extractive, so this is exact, not a guess).
+QuoteModel? _sourceOf(String sentence, List<QuoteModel> quotes) {
+  final flat = _flat(sentence);
+  for (final q in quotes) {
+    if (_flat(q.text).contains(flat)) return q;
+  }
+  return null;
+}
+
 /// All user-visible labels, so this file stays free of Flutter Strings.
 class DocxText {
   final String appTitle;
@@ -97,7 +123,8 @@ Uint8List buildCitationsDocx({
   for (var i = 0; i < result.quotes.length; i++) {
     final q = result.quotes[i];
     body.write(_pXml('«${q.text}»', spaceAfter: 60));
-    var cite = '${i + 1}. ${labels.cite(q.file, q.page, q.paragraph)}';
+    var cite =
+        '${i + 1}. ${labels.cite(q.title ?? q.file, q.page, q.paragraph)}';
     if (q.fromOcr) cite = '$cite · ${labels.ocrTag}';
     body.write(_pXml(cite, color: '666666', sz: 20, spaceAfter: 200));
   }
@@ -108,9 +135,26 @@ Uint8List buildCitationsDocx({
     );
     body.write(
       _pXml(labels.machineNote, italic: true, color: '666666', sz: 20,
-          spaceAfter: 60),
+          spaceAfter: 120),
     );
-    body.write(_pXml(result.explanation!, spaceAfter: 240));
+    // Every machine-picked sentence gets its own source marker: the
+    // explanation is extractive, so each sentence maps back to the quote
+    // (and page) it was copied from.
+    for (final sentence in _sentences(result.explanation!)) {
+      final src = _sourceOf(sentence, result.quotes);
+      body.write(_pXml(sentence, spaceAfter: src != null ? 20 : 140));
+      if (src != null) {
+        body.write(
+          _pXml(
+            '(${labels.cite(src.title ?? src.file, src.page, src.paragraph)})',
+            color: '666666',
+            sz: 18,
+            spaceAfter: 140,
+          ),
+        );
+      }
+    }
+    body.write(_pXml('', sz: 8, spaceAfter: 120));
   }
 
   if (result.references.isNotEmpty) {
