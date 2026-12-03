@@ -165,18 +165,29 @@ void main() {
         // screens still get captured; the check below fails the test at the
         // end instead.
         if (await scrollTo(open)) {
+          // The list builds items far beyond the screen, so "exists" is not
+          // "on screen". Bring the button into view before tapping it.
+          await t.ensureVisible(open.first);
+          await t.pump(const Duration(milliseconds: 300));
           await t.tap(open.first);
           await settle(t);
-          await shot(t, '4-quote-$tag');
-          // Back with the page's own back button.
-          await t.tap(
-            find.byWidgetPredicate(
-              (w) => w is IconAction && w.label == (arabic ? 'رجوع' : 'Back'),
-            ),
+          final backLabel = arabic ? 'رجوع' : 'Back';
+          final back = find.byWidgetPredicate(
+            (w) => w is IconAction && w.label == backLabel,
           );
-          await settle(t);
-          if (find.byType(ListView).evaluate().isEmpty) {
-            dump('still on quote page after back ($tag)');
+          if (back.evaluate().isEmpty) {
+            dump('quote page did not open ($tag)');
+            missing.add('quote-$tag');
+          } else {
+            await shot(t, '4-quote-$tag');
+            await t.tap(back.first);
+            await settle(t);
+            if (back.evaluate().isNotEmpty) {
+              // Fallback: pop the route directly.
+              dump('back button did not leave the quote page ($tag)');
+              Navigator.of(t.element(find.byType(Scaffold).first)).maybePop();
+              await settle(t);
+            }
           }
         } else {
           dump('open-quote button missing ($tag)');
