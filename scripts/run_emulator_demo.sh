@@ -9,11 +9,31 @@ set -uo pipefail
 profile="${1:?profile name}"
 cd flutter_app
 mkdir -p shots logs video
-# Record the whole walkthrough in 2 minute segments (screenrecord caps at 3).
-( seg=0; while [ ! -f logs/rec.stop ]; do adb shell screenrecord --bit-rate 6000000 --time-limit 120 /sdcard/seg$seg.mp4 || true; adb pull /sdcard/seg$seg.mp4 video/ || true; seg=$((seg+1)); done ) > logs/rec.log 2>&1 &
+# Record only while the app is on screen (not the launcher/boot), in 2-minute
+# segments. Starts at the first app focus, stops when focus is gone for 5 s.
+PKG="com.azzam.citation_assistant"
+focused() { adb shell dumpsys window 2>/dev/null | grep -a 'mCurrentFocus' | grep -q "$PKG"; }
+rm -f logs/rec.stop
+(
+  until focused || [ -f logs/rec.stop ]; do sleep 1; done
+  seg=0
+  while [ ! -f logs/rec.stop ]; do
+    adb shell screenrecord --bit-rate 6000000 --time-limit 120 /sdcard/seg$seg.mp4 &
+    sr=$!
+    miss=0
+    while kill -0 $sr 2>/dev/null; do
+      if focused; then miss=0; else miss=$((miss+1)); fi
+      if [ $miss -ge 5 ] && [ $seg -ge 0 ] && [ -f logs/seen.focus ]; then touch logs/rec.stop; adb shell pkill -2 screenrecord || true; fi
+      focused && touch logs/seen.focus
+      sleep 1
+    done
+    wait $sr || true
+    sleep 1
+    adb pull /sdcard/seg$seg.mp4 video/ || true
+    seg=$((seg+1))
+  done
+) > logs/rec.log 2>&1 &
 rec_pid=$!
-adb devices -l
-adb logcat -c || true
 flutter drive \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/screens_test.dart \
