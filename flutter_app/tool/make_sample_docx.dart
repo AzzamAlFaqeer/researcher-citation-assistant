@@ -2,13 +2,48 @@
 //   dart run tool/make_sample_docx.dart
 // Writes /tmp/sample-citations-ar.docx and /tmp/sample-citations-en.docx.
 // All text is short synthetic filler written for this demo, not from any book.
+//
+// With a JSON argument, builds the .docx from a real backend /ask response:
+//   dart run tool/make_sample_docx.dart /tmp/answer.json /tmp/out.docx
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:citation_assistant/export_docx.dart';
 import 'package:citation_assistant/models.dart';
 import 'package:citation_assistant/strings.dart';
 
-void main() {
+void main(List<String> args) {
+  if (args.isNotEmpty) {
+    // real backend answer -> docx
+    final body =
+        jsonDecode(File(args[0]).readAsStringSync()) as Map<String, dynamic>;
+    final result = AskResult.fromJson(body);
+    final question = body['question'] as String? ?? '';
+    final arabic = RegExp(r'[\u0600-\u06FF]').hasMatch(
+        result.quotes.isEmpty ? question : result.quotes.first.text);
+    final s = Strings(arabic);
+    final bytes = buildCitationsDocx(
+      question: question,
+      result: result,
+      arabic: arabic,
+      labels: DocxText(
+        appTitle: s.appTitle,
+        questionLabel: s.questionLabel,
+        quotesLabel: s.quotes,
+        explanationLabel: s.explanation,
+        referencesLabel: s.references,
+        noticesLabel: s.docNotices,
+        machineNote: arabic ? result.explanationLabelAr : s.machineLabelEn,
+        ocrTag: s.ocrTag,
+        footerNote: s.docxFooter,
+        cite: s.citation,
+      ),
+    );
+    final out = args.length > 1 ? args[1] : '/tmp/answer.docx';
+    File(out).writeAsBytesSync(bytes);
+    stdout.writeln('$out (${bytes.length} bytes, ${result.quotes.length} quotes)');
+    return;
+  }
   final result = AskResult(
     quotes: [
       QuoteModel(
@@ -21,6 +56,7 @@ void main() {
         paragraph: '1',
         score: 0.44,
         method: 'text',
+        title: 'Sample Research Collection',
       ),
       QuoteModel(
         text: 'Experiments show that a night of sleep after learning '
@@ -30,6 +66,7 @@ void main() {
         paragraph: '2',
         score: 0.31,
         method: 'text',
+        title: 'Sample Research Collection',
       ),
       QuoteModel(
         text: 'تؤدي الترجمة دوراً محورياً في نقل المعرفة بين الحضارات، فقد '
@@ -39,11 +76,12 @@ void main() {
         paragraph: '1',
         score: 0.22,
         method: 'ocr',
+        title: 'مجموعة أبحاث تجريبية',
       ),
     ],
-    explanation: 'Sleep improves memory consolidation by replaying newly '
-        'encoded experiences during slow-wave sleep, which stabilizes them '
-        'as long-term representations.',
+    explanation: 'Sleep plays a central role in memory consolidation. '
+        'Experiments show that a night of sleep after learning improves '
+        'recall more than an equal period of wakefulness.',
     explanationLabelAr:
         'شرح آلي مستخرج من المقاطع أعلاه، وليس نصاً من المرجع.',
     references: const [
