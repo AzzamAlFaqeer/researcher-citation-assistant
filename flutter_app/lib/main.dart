@@ -461,6 +461,7 @@ class _HomePageState extends State<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
+          key: const Key('question-field'),
           controller: _question,
           maxLines: 3,
           minLines: 1,
@@ -475,6 +476,7 @@ class _HomePageState extends State<HomePage> {
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: FilledButton.icon(
+            key: const Key('ask-button'),
             onPressed: _busy ? null : () => _ask(),
             icon: IdIconView(
               IdIcon.search,
