@@ -1192,7 +1192,7 @@ class _QuoteCard extends StatelessWidget {
               child: SelectableText(
                 quote.text,
                 style: TextStyle(
-                  fontFamily: 'Amiri',
+                  fontFamily: 'Tajawal',
                   fontSize: 19,
                   height: 1.85,
                   color: t.ink,

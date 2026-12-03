@@ -72,7 +72,7 @@ class QuotePage extends StatelessWidget {
                           child: SelectableText(
                             quote.text,
                             style: TextStyle(
-                              fontFamily: 'Amiri',
+                              fontFamily: 'Tajawal',
                               fontSize: 24,
                               height: 1.9,
                               color: t.ink,
