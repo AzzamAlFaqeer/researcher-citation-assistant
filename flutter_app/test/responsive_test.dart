@@ -62,7 +62,8 @@ class SlowApi extends FakeApi {
         docs: [DocumentInfo(file: 'x.pdf', pages: 3, chunks: 3, ocrPages: 0)],
       );
   @override
-  Future<AskResult> ask(String question) => gate.future;
+  Future<AskResult> ask(String question, {bool wholeBook = false}) =>
+      gate.future;
 }
 
 final longDocs = [
