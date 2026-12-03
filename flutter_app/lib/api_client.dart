@@ -11,6 +11,7 @@ abstract class Api {
   Future<String> startUpload(String filename, List<int> bytes);
   Future<UploadJob> uploadStatus(String jobId);
   Future<AskResult> ask(String question, {bool wholeBook = false});
+  Future<SummaryResult> summarize({String? file});
   Future<void> deleteDocument(String file);
 }
 
@@ -108,6 +109,19 @@ class ApiClient implements Api {
     );
     if (res.statusCode != 200) _fail(res);
     return AskResult.fromJson(
+      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
+    );
+  });
+
+  @override
+  Future<SummaryResult> summarize({String? file}) => _guard(() async {
+    final res = await _client.post(
+      Uri.parse('$baseUrl/summarize'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'file': file}),
+    );
+    if (res.statusCode != 200) _fail(res);
+    return SummaryResult.fromJson(
       jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
     );
   });
