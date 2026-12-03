@@ -38,6 +38,17 @@ class Strings {
   String get copy => _p('نسخ', 'Copy');
   String get copied => _p('تم النسخ', 'Copied');
   String get copyAll => _p('نسخ المراجع', 'Copy references');
+  String get downloadWord => _p('تنزيل Word', 'Download Word');
+  String get docxSaved => _p('تم حفظ ملف Word', 'Word file saved');
+  String get docxFailed => _p(
+    'نعتذر منك. تعذّر حفظ ملف Word.',
+    'We are sorry. The Word file could not be saved.',
+  );
+  String get docNotices => _p('تنبيهات', 'Notices');
+  String get docxFooter => _p(
+    'أُنشئ هذا الملف في التطبيق. تحقّق من الاقتباسات والمراجع مقابل المصدر الأصلي قبل الاستخدام.',
+    'Created in the app. Verify quotes and references against the original source before use.',
+  );
   String get copyWithCitation =>
       _p('نسخ الاقتباس مع المرجع', 'Copy quote with citation');
   String get copyQuote => _p('نسخ الاقتباس فقط', 'Copy quote only');
