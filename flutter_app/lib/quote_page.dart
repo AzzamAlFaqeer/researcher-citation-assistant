@@ -35,7 +35,7 @@ class QuotePage extends StatelessWidget {
     final t = IdTokens.of(context);
     final theme = Theme.of(context);
     final s = strings;
-    final cite = s.citation(quote.file, quote.page, quote.paragraph);
+    final cite = s.citation(quote.title ?? quote.file, quote.page, quote.paragraph);
     final rtl = isRtlText(quote.text);
     return Scaffold(
       body: SafeArea(
