@@ -1,19 +1,37 @@
 """The end-to-end assistant: ingest documents, answer research questions."""
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .chunking import chunk_pages
-from .citations import apa_reference
+from .citations import apa_reference, display_title
 from .embeddings import make_embedder
 from .errors import EmptyQueryError, NoRelevantPassagesError
 from .index import LexicalIndex, VectorIndex
 from .pdf_ingest import extract_pages
 from .summarize import extractive_explanation
 
+_AR_SCRIPT = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def _script(text):
+    """'ar' when the text contains Arabic-script letters, else 'latin'."""
+    return "ar" if _AR_SCRIPT.search(text) else "latin"
+
+
 EXPLANATION_LABEL = (
     "شرح آلي مستخرج من المقاطع أعلاه، وليس نصاً من المرجع.",
     "Auto-extracted explanation from the passages above (not source text).",
+)
+
+NOTICE_WHOLE_BOOK = (
+    "غطّى هذا الملخص الكتاب كاملاً: مقطعاً رئيسياً من كل قسم (نحو {n} صفحات)، "
+    "بترتيب الصفحات. اختيار المقاطع آلي استخلاصي، فراجع الأقسام التي تهمك في "
+    "الأصل.",
+    "This summary covers the whole book: one key passage per section (about "
+    "{n} pages each), in page order. Passage selection is extractive and "
+    "automatic, so check the sections you care about in the original.",
 )
 
 NOTICE_OCR_USED = (
@@ -83,6 +101,7 @@ class Assistant:
         self.allow_ocr = allow_ocr
         self.ocr_lang = ocr_lang
         self.references = {}  # file name -> APA string
+        self.titles = {}      # file name -> real title from PDF metadata (or absent)
 
     def _lexical_uncertain(self, results):
         """True when the BM25 leader is not clearly ahead of the runner-up.
@@ -135,6 +154,9 @@ class Assistant:
         name, pages, metadata, chunks = prepared
         self.index.add(chunks)
         self.references[name] = apa_reference(metadata, name)
+        title = display_title(metadata)
+        if title:
+            self.titles[name] = title
         ocr_pages = sum(1 for pg in pages if pg.method == "ocr")
         if ocr_pages:
             self.notices.append(tuple(s.format(n=ocr_pages) for s in NOTICE_OCR_USED))
@@ -176,23 +198,151 @@ class Assistant:
                 break
         return unique
 
-    def ask(self, question, top_k=5, min_score=None):
+    def _auto_top_k(self, maximum=15):
+        """Scale the answer with the library when the caller does not choose.
+
+        A short paper still gets about 5 quotes; a 200-page book (hundreds
+        of chunks) gets 12-15, which fills a 10-20 page Word document.
+        """
+        return min(5 + len(self.index) // 40, maximum)
+
+    @staticmethod
+    def _same_language(results):
+        """One language per answer, never mixed.
+
+        The top-ranked passage decides the language; passages in other
+        scripts are dropped. Several books may still contribute to one
+        answer when they share that language.
+        """
+        if not results:
+            return results
+        lang = _script(results[0][0].text)
+        return [(chunk, score) for chunk, score in results
+                if _script(chunk.text) == lang]
+
+    @staticmethod
+    def _explanation_sentences(quotes):
+        """More quotes support a longer digest, capped at 8 sentences."""
+        return min(3 + len(quotes) // 3, 8)
+
+    def _whole_book_results(self, pages_per_section=10, max_sections=25):
+        """Pick one central passage per section of the largest document.
+
+        Sections are fixed page windows (robust for any book, heading
+        detection is not trusted). A chunk's centrality is its IDF-weighted
+        word overlap with its own section, length-normalized; the best chunk
+        per section is kept, in page order. Purely extractive: every picked
+        passage is verbatim source text with its page and paragraph.
+        """
+        if not len(self.index):
+            raise NoRelevantPassagesError("")
+        # the book = the document with the most chunks
+        by_file = {}
+        for chunk in self.index.chunks:
+            by_file.setdefault(chunk.file, []).append(chunk)
+        file = max(by_file, key=lambda f: len(by_file[f]))
+        chunks = sorted(by_file[file], key=lambda c: (c.page, c.chunk_id))
+        sections = {}
+        for chunk in chunks:
+            sections.setdefault((chunk.page - 1) // pages_per_section, []).append(chunk)
+        # document frequency across sections, for IDF weighting
+        from .chunking import word_count
+        import math
+        df = {}
+        for schunks in sections.values():
+            seen = set()
+            for chunk in schunks:
+                for w in set(chunk.text.lower().split()):
+                    if w not in seen:
+                        df[w] = df.get(w, 0) + 1
+                        seen.add(w)
+        n_sections = len(sections)
+        idf = {w: math.log(1.0 + n_sections / d) for w, d in df.items()}
+        picked = []
+        for key in sorted(sections):
+            schunks = sections[key]
+            section_words = set()
+            for chunk in schunks:
+                section_words.update(chunk.text.lower().split())
+            best, best_score = None, 0.0
+            for chunk in schunks:
+                words = chunk.text.lower().split()
+                shared = {w for w in words if w in section_words}
+                score = sum(idf.get(w, 0.0) for w in shared)
+                score /= math.sqrt(word_count(chunk.text) or 1)
+                if score > best_score:
+                    best, best_score = chunk, score
+            if best is not None:
+                picked.append((best, best_score))
+            if len(picked) >= max_sections:
+                break
+        return picked
+
+    @staticmethod
+    def _same_language_majority(results):
+        """Whole-book variant: the majority script across sections wins."""
+        if not results:
+            return results
+        langs = [_script(chunk.text) for chunk, _s in results]
+        lang = max(set(langs), key=langs.count)
+        return [(c, s) for c, s in results if _script(c.text) == lang]
+
+    def ask(self, question, top_k=None, min_score=None, whole_book=False):
         question = (question or "").strip()
-        if not question:
+        if not question and not whole_book:
             raise EmptyQueryError()
+        if whole_book:
+            results = self._whole_book_results()
+            results = self._same_language_majority(results)
+            quotes = [
+                Quote(
+                    text=chunk.text,
+                    file=chunk.file,
+                    page=chunk.page,
+                    para_start=chunk.para_start,
+                    para_end=chunk.para_end,
+                    score=score,
+                    method=chunk.method,
+                )
+                for chunk, score in results
+            ]
+            explanation = extractive_explanation(
+                question, quotes,
+                max_sentences=self._explanation_sentences(quotes),
+            ) if question else None
+            references = [
+                self.references[name]
+                for name in dict.fromkeys(q.file for q in quotes)
+                if name in self.references
+            ]
+            notices = list(self.notices)
+            notices.append(tuple(
+                s.format(n=10) for s in NOTICE_WHOLE_BOOK))
+            return Answer(
+                question=question,
+                quotes=quotes,
+                explanation=explanation,
+                references=references,
+                notices=notices,
+            )
+        if top_k is None:
+            top_k = self._auto_top_k()
         if min_score is None:
             min_score = getattr(self.embedder, "default_min_score", 0.0) or 0.0
-        results = self.index.search(
-            question,
-            top_k=self.rerank_candidates if self.reranker else top_k,
-            min_score=min_score,
-        )
+        # Fetch beyond top_k so the dedup/gap/language filters can trim
+        # without starving the answer.
+        candidates = self.rerank_candidates if self.reranker else max(top_k * 2, 20)
+        results = self.index.search(question, top_k=candidates, min_score=min_score)
         if not results:
             raise NoRelevantPassagesError(question)
         if self.reranker and self._lexical_uncertain(results):
             results = self._rerank(question, results)
-        results = self._dedup(results, top_k)
+        # Order matters: dedup everything, cut the unrelated tail, keep one
+        # language, and only then take the top_k the answer will show.
+        results = self._dedup(results, len(results))
         results = self._gap_cut(results, self.rel_drop)
+        results = self._same_language(results)
+        results = results[:top_k]
         quotes = [
             Quote(
                 text=chunk.text,
@@ -205,7 +355,10 @@ class Assistant:
             )
             for chunk, score in results
         ]
-        explanation = extractive_explanation(question, quotes)
+        explanation = extractive_explanation(
+            question, quotes,
+            max_sentences=self._explanation_sentences(quotes),
+        )
         references = [
             self.references[name]
             for name in dict.fromkeys(q.file for q in quotes)
