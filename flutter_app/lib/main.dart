@@ -343,32 +343,10 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(s.noDocs, style: theme.textTheme.bodySmall),
           ),
-        AnimatedSize(
-          duration: reducedMotion(context) ? Duration.zero : IdMetrics.base,
-          curve: IdMetrics.curve,
-          child: _uploading
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        label: s.preparing,
-                        value: _total > 0 ? '$_page/$_total' : null,
-                        child: IdProgressBar(
-                          value: _total > 0 ? _page / _total : null,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _total > 0 ? s.processing(_page, _total) : s.preparing,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+        // With animations disabled (reduced motion, CI emulators) AnimatedSize
+        // runs a zero-length animation that re-dirties itself during layout
+        // and throws. Skip the widget in that case.
+        _uploadProgress(context, theme, animate: !reducedMotion(context)),
         if (_documents.isNotEmpty) const SizedBox(height: 12),
         for (final doc in _documents)
           Padding(
@@ -385,6 +363,41 @@ class _HomePageState extends State<HomePage> {
             child: Text(s.engine(_engine), style: theme.textTheme.bodySmall),
           ),
       ],
+    );
+  }
+
+  Widget _uploadProgress(
+    BuildContext context,
+    ThemeData theme, {
+    required bool animate,
+  }) {
+    final Widget content = _uploading
+        ? Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  label: s.preparing,
+                  value: _total > 0 ? '$_page/$_total' : null,
+                  child: IdProgressBar(
+                    value: _total > 0 ? _page / _total : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _total > 0 ? s.processing(_page, _total) : s.preparing,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          )
+        : const SizedBox(width: double.infinity);
+    if (!animate) return content;
+    return AnimatedSize(
+      duration: IdMetrics.base,
+      curve: IdMetrics.curve,
+      child: content,
     );
   }
 
