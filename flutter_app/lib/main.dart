@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
+import 'export_docx.dart';
 import 'identity/identity.dart';
 import 'models.dart';
 import 'quote_page.dart';
@@ -558,6 +559,50 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _downloadDocx(AskResult r) async {
+    final bytes = buildCitationsDocx(
+      question: _question.text,
+      result: r,
+      arabic: s.ar,
+      labels: DocxText(
+        appTitle: s.appTitle,
+        questionLabel: s.questionLabel,
+        quotesLabel: s.quotes,
+        explanationLabel: s.explanation,
+        referencesLabel: s.references,
+        noticesLabel: s.docNotices,
+        machineNote: s.ar ? r.explanationLabelAr : s.machineLabelEn,
+        ocrTag: s.ocrTag,
+        footerNote: s.docxFooter,
+        cite: s.citation,
+      ),
+    );
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: s.downloadWord,
+        fileName: 'citations.docx',
+        bytes: bytes,
+      );
+      if (saved == null) return; // user cancelled the save dialog
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(s.docxSaved),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (_) {
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(s.docxFailed),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
   List<Widget> _results(BuildContext context, AskResult r) {
     final t = IdTokens.of(context);
     final theme = Theme.of(context);
@@ -671,6 +716,18 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ],
+            const SizedBox(height: 16),
+            Reveal(
+              index: i++,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.icon(
+                  onPressed: () => _downloadDocx(r),
+                  icon: IdIconView(IdIcon.page, size: 20, color: t.onPrimary),
+                  label: Text(s.downloadWord),
+                ),
+              ),
+            ),
             for (final notice in r.notices)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
