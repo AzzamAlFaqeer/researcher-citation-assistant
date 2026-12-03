@@ -39,6 +39,11 @@ class Strings {
   String get copied => _p('تم النسخ', 'Copied');
   String get copyAll => _p('نسخ المراجع', 'Copy references');
   String get downloadWord => _p('تنزيل Word', 'Download Word');
+  String get summarizeBook => _p('لخّص الكتاب كاملاً', 'Summarize the whole book');
+  String processingEta(int page, int total, String eta) => _p(
+    'جاري الدراسة... صفحة $page من $total، تبقى تقريباً $eta.',
+    'Studying... page $page of $total, about $eta left.',
+  );
   String get docxSaved => _p('تم حفظ ملف Word', 'Word file saved');
   String get docxFailed => _p(
     'نعتذر منك. تعذّر حفظ ملف Word.',
