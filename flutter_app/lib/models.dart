@@ -91,6 +91,97 @@ class AskResult {
   );
 }
 
+/// One verbatim passage inside a summary section.
+class SummaryPassage {
+  final String text;
+  final int page;
+  final String paragraph;
+  final String method;
+
+  SummaryPassage({
+    required this.text,
+    required this.page,
+    required this.paragraph,
+    required this.method,
+  });
+
+  factory SummaryPassage.fromJson(Map<String, dynamic> json) =>
+      SummaryPassage(
+        text: json['text'] as String,
+        page: json['page'] as int,
+        paragraph: json['paragraph'] as String,
+        method: json['method'] as String? ?? 'text',
+      );
+
+  bool get fromOcr => method == 'ocr';
+}
+
+/// One topic of a document summary: its own title (from the detected
+/// structure) and a few key passages in the book's own order.
+class SummarySection {
+  final int index;
+  final String? title;
+  final int pageStart;
+  final int pageEnd;
+  final List<SummaryPassage> passages;
+
+  SummarySection({
+    required this.index,
+    required this.title,
+    required this.pageStart,
+    required this.pageEnd,
+    required this.passages,
+  });
+
+  factory SummarySection.fromJson(Map<String, dynamic> json) =>
+      SummarySection(
+        index: json['index'] as int,
+        title: json['title'] as String?,
+        pageStart: json['page_start'] as int,
+        pageEnd: json['page_end'] as int,
+        passages: (json['passages'] as List)
+            .map((p) => SummaryPassage.fromJson(p as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// A whole-document summary, structured by the book's own topics.
+class SummaryResult {
+  final String file;
+  final String? title;
+  final int pages;
+
+  /// How the topics were detected: outline | toc | headings | pages.
+  final String structure;
+  final List<SummarySection> sections;
+  final String reference;
+  final List<Notice> notices;
+
+  SummaryResult({
+    required this.file,
+    required this.title,
+    required this.pages,
+    required this.structure,
+    required this.sections,
+    required this.reference,
+    required this.notices,
+  });
+
+  factory SummaryResult.fromJson(Map<String, dynamic> json) => SummaryResult(
+    file: json['file'] as String,
+    title: json['title'] as String?,
+    pages: json['pages'] as int,
+    structure: json['structure'] as String,
+    sections: (json['sections'] as List)
+        .map((s) => SummarySection.fromJson(s as Map<String, dynamic>))
+        .toList(),
+    reference: json['reference'] as String,
+    notices: (json['notices'] as List)
+        .map((n) => Notice.fromJson(n as Map<String, dynamic>))
+        .toList(),
+  );
+}
+
 /// Polite server-side error, shown to the user almost verbatim.
 class ApiError implements Exception {
   final String ar;
