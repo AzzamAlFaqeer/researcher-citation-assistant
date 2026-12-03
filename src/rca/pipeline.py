@@ -10,6 +10,7 @@ from .embeddings import make_embedder
 from .errors import EmptyQueryError, NoRelevantPassagesError
 from .index import LexicalIndex, VectorIndex
 from .pdf_ingest import extract_pages
+from .structure import detect_structure
 from .summarize import extractive_explanation
 
 _AR_SCRIPT = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
@@ -25,6 +26,21 @@ EXPLANATION_LABEL = (
     "Auto-extracted explanation from the passages above (not source text).",
 )
 
+NOTICE_STRUCTURE = {
+    "outline": (
+        "نُظّم هذا الملخص حسب فهرس الكتاب المدمج (الإشارات المرجعية).",
+        "This summary is organized by the book's built-in outline (bookmarks)."),
+    "toc-page": (
+        "نُظّم هذا الملخص حسب صفحة المحتويات المطبوعة في الكتاب.",
+        "This summary is organized by the book's printed table of contents."),
+    "headings": (
+        "نُظّم هذا الملخص حسب العناوين المكتشفة داخل النص.",
+        "This summary is organized by headings detected in the text."),
+    "pages": (
+        "لم يُعثر على فهرس أو عناوين؛ نُظّم هذا الملخص في أقسام ثابتة كل {n} صفحات.",
+        "No contents or headings found; this summary uses fixed {n}-page sections."),
+}
+
 NOTICE_WHOLE_BOOK = (
     "غطّى هذا الملخص الكتاب كاملاً: مقطعاً رئيسياً من كل قسم (نحو {n} صفحات)، "
     "بترتيب الصفحات. اختيار المقاطع آلي استخلاصي، فراجع الأقسام التي تهمك في "
@@ -32,6 +48,16 @@ NOTICE_WHOLE_BOOK = (
     "This summary covers the whole book: one key passage per section (about "
     "{n} pages each), in page order. Passage selection is extractive and "
     "automatic, so check the sections you care about in the original.",
+)
+
+NOTICE_SUMMARY = (
+    "غطّى هذا الملخص الكتاب كاملاً: بضعة مقاطع رئيسية من كل موضوع، "
+    "بترتيب الكتاب نفسه. اختيار المقاطع آلي استخلاصي (نص حرفي منتقى، لا إعادة "
+    "صياغة)، فراجع الموضوعات التي تهمك في الأصل.",
+    "This summary covers the whole book: a few key passages per topic, in the "
+    "book's own order. Passage selection is extractive and automatic (verbatim "
+    "selection, not a rewrite), so check the topics you care about in the "
+    "original.",
 )
 
 NOTICE_OCR_USED = (
@@ -58,6 +84,25 @@ class Quote:
         first = self.para_start + 1
         last = self.para_end + 1
         return str(first) if first == last else f"{first}-{last}"
+
+
+@dataclass
+class SummarySection:
+    index: int
+    title: str                    # chapter/section title, None for page windows
+    page_start: int
+    page_end: int
+    passages: list                # list[Quote], a few per topic
+
+
+@dataclass
+class DocumentSummary:
+    file: str
+    pages: int
+    sections: list                # list[SummarySection]
+    structure: str = "pages"      # outline | toc-page | headings | pages
+    reference: str = None         # APA string for the document
+    notices: list = field(default_factory=list)
 
 
 @dataclass
@@ -102,6 +147,7 @@ class Assistant:
         self.ocr_lang = ocr_lang
         self.references = {}  # file name -> APA string
         self.titles = {}      # file name -> real title from PDF metadata (or absent)
+        self.structures = {}  # file name -> (sections, method) from detect_structure
 
     def _lexical_uncertain(self, results):
         """True when the BM25 leader is not clearly ahead of the runner-up.
@@ -147,12 +193,14 @@ class Assistant:
         """
         pages, metadata = extract_pages(
             path, allow_ocr=self.allow_ocr, ocr_lang=self.ocr_lang, progress=progress)
-        return Path(path).name, pages, metadata, chunk_pages(pages)
+        structure = detect_structure(path, len(pages))
+        return Path(path).name, pages, metadata, chunk_pages(pages), structure
 
     def commit_document(self, prepared):
         """Fast half: add the prepared chunks to the index."""
-        name, pages, metadata, chunks = prepared
+        name, pages, metadata, chunks, structure = prepared
         self.index.add(chunks)
+        self.structures[name] = structure
         self.references[name] = apa_reference(metadata, name)
         title = display_title(metadata)
         if title:
@@ -226,7 +274,17 @@ class Assistant:
         return min(3 + len(quotes) // 3, 8)
 
     def _whole_book_results(self, pages_per_section=10, max_sections=25):
-        """Pick one central passage per section of the largest document.
+        """Section picks for the largest document (see _section_passages)."""
+        if not len(self.index):
+            raise NoRelevantPassagesError("")
+        by_file = {}
+        for chunk in self.index.chunks:
+            by_file.setdefault(chunk.file, []).append(chunk)
+        file = max(by_file, key=lambda f: len(by_file[f]))
+        return self._section_passages(file, pages_per_section, max_sections)
+
+    def _section_passages(self, file, pages_per_section=10, max_sections=25):
+        """Pick one central passage per section of one document.
 
         Sections are fixed page windows (robust for any book, heading
         detection is not trusted). A chunk's centrality is its IDF-weighted
@@ -234,14 +292,10 @@ class Assistant:
         per section is kept, in page order. Purely extractive: every picked
         passage is verbatim source text with its page and paragraph.
         """
-        if not len(self.index):
-            raise NoRelevantPassagesError("")
-        # the book = the document with the most chunks
-        by_file = {}
-        for chunk in self.index.chunks:
-            by_file.setdefault(chunk.file, []).append(chunk)
-        file = max(by_file, key=lambda f: len(by_file[f]))
-        chunks = sorted(by_file[file], key=lambda c: (c.page, c.chunk_id))
+        chunks = sorted(
+            (c for c in self.index.chunks if c.file == file),
+            key=lambda c: (c.page, c.chunk_id),
+        )
         sections = {}
         for chunk in chunks:
             sections.setdefault((chunk.page - 1) // pages_per_section, []).append(chunk)
@@ -370,4 +424,110 @@ class Assistant:
             explanation=explanation,
             references=references,
             notices=list(self.notices),
+        )
+
+    @staticmethod
+    def _shorten(text, max_words=80):
+        """Trim a passage to whole leading sentences within the word budget.
+
+        Verbatim only: sentences are copied, never rewritten; if the first
+        sentence alone exceeds the budget the passage is cut at the budget.
+        """
+        if len(text.split()) <= max_words:
+            return text
+        out, count = [], 0
+        for sent in re.split(r"(?<=[.!?؟])\s+", text):
+            n = len(sent.split())
+            if out and count + n > max_words:
+                break
+            out.append(sent)
+            count += n
+            if count >= max_words:
+                break
+        return " ".join(out) if out else " ".join(text.split()[:max_words])
+
+    def summarize(self, file=None, pages_per_section=10, max_sections=25,
+                  passages_per_topic=3):
+        """Whole-document summary, structured by the book's own topics.
+
+        Topics come from the detected structure (outline, printed contents
+        page, headings, or fixed page windows as the fallback; the notice
+        says which). Each topic contributes a few central passages, verbatim
+        (shortened to whole sentences, never rewritten), each cited with
+        page and paragraph, in the book's own order.
+        """
+        if not len(self.index):
+            raise NoRelevantPassagesError("")
+        by_file = {}
+        for chunk in self.index.chunks:
+            by_file.setdefault(chunk.file, []).append(chunk)
+        if file is None:
+            file = max(by_file, key=lambda f: len(by_file[f]))
+        elif file not in by_file:
+            raise NoRelevantPassagesError(file)
+        chunks = sorted(by_file[file], key=lambda c: (c.page, c.chunk_id))
+        pages = max(c.page for c in chunks)
+        structure, method = self.structures.get(
+            file, ([(None, s) for s in range(1, pages + 1, pages_per_section)],
+                    "pages"))
+        # IDF across the document for centrality scoring
+        import math
+        df = {}
+        for chunk in chunks:
+            for w in set(chunk.text.lower().split()):
+                df[w] = df.get(w, 0) + 1
+        n_chunks = len(chunks)
+        idf = {w: math.log(1.0 + n_chunks / d) for w, d in df.items()}
+        from .chunking import word_count
+
+        sections = []
+        bounds = [start for _title, start in structure] + [pages + 1]
+        for i, (title, start) in enumerate(structure[:max_sections]):
+            end = bounds[i + 1] - 1
+            schunks = [c for c in chunks if start <= c.page <= end]
+            if not schunks:
+                continue
+            scored = []
+            for chunk in schunks:
+                words = chunk.text.lower().split()
+                score = sum(idf.get(w, 0.0) for w in set(words))
+                score /= math.sqrt(word_count(chunk.text) or 1)
+                scored.append((chunk, score))
+            scored.sort(key=lambda cs: -cs[1])
+            picked = sorted(scored[:passages_per_topic],
+                            key=lambda cs: (cs[0].page, cs[0].chunk_id))
+            sections.append(SummarySection(
+                index=len(sections) + 1,
+                title=title,
+                page_start=start,
+                page_end=end,
+                passages=[
+                    Quote(
+                        text=self._shorten(chunk.text),
+                        file=chunk.file,
+                        page=chunk.page,
+                        para_start=chunk.para_start,
+                        para_end=chunk.para_end,
+                        score=score,
+                        method=chunk.method,
+                    )
+                    for chunk, score in picked
+                ],
+            ))
+        # one language per summary: the majority script across passages wins
+        flat = [(q, 1.0) for s in sections for q in s.passages]
+        keep = {id(q) for q, _s in self._same_language_majority(flat)}
+        sections = [s for s in sections
+                    if any(id(q) in keep for q in s.passages)]
+        notices = list(self.notices)
+        notices.append(tuple(
+            s.format(n=pages_per_section) for s in NOTICE_STRUCTURE[method]))
+        notices.append(tuple(NOTICE_SUMMARY))
+        return DocumentSummary(
+            file=file,
+            pages=pages,
+            sections=sections,
+            structure=method,
+            reference=self.references.get(file),
+            notices=notices,
         )
