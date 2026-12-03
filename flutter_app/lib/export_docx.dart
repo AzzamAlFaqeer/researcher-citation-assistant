@@ -99,6 +99,15 @@ class DocxText {
   final String ocrTag;
   final String footerNote;
   final String Function(String file, int page, String paragraph) cite;
+
+  /// Heading used above the summary's sections.
+  final String summaryTitle;
+
+  /// Fallback name for a section with no detected title.
+  final String untitledSection;
+
+  /// Page-range label for a section heading, e.g. "pages 3–17".
+  final String Function(int start, int end) pageRange;
   const DocxText({
     required this.appTitle,
     required this.questionLabel,
@@ -110,6 +119,98 @@ class DocxText {
     required this.ocrTag,
     required this.footerNote,
     required this.cite,
+    required this.summaryTitle,
+    required this.untitledSection,
+    required this.pageRange,
+  });
+}
+
+/// Builds the .docx bytes for a document summary: title, APA reference,
+/// then every topic in the book's own order — its heading (title + page
+/// range) and its key passages, each quoted verbatim with page and
+/// paragraph and separated by a thin rule. Notices and footer at the end.
+Uint8List buildSummaryDocx({
+  required SummaryResult result,
+  required bool arabic,
+  required DocxText labels,
+}) {
+  final body = StringBuffer();
+  body.write(_pXml(labels.appTitle, bold: true, sz: 32, spaceAfter: 120));
+  body.write(_pXml(labels.summaryTitle, bold: true, sz: 26, spaceAfter: 60));
+  body.write(
+    _pXml(
+      '\u2068${result.title ?? result.file}\u2069 — ${result.reference}',
+      color: '666666',
+      sz: 20,
+      spaceAfter: 240,
+    ),
+  );
+
+  for (final section in result.sections) {
+    final name = section.title == null
+        ? '${labels.untitledSection} ${section.index}'
+        : '${section.index}. ${section.title}';
+    body.write(
+      _pXml(
+        '$name — ${labels.pageRange(section.pageStart, section.pageEnd)}',
+        bold: true,
+        sz: 26,
+        spaceBefore: 160,
+        spaceAfter: 120,
+      ),
+    );
+    for (final passage in section.passages) {
+      body.write(_pXml('«${passage.text}»', spaceAfter: 60));
+      var cite = labels.cite(
+        result.title ?? result.file,
+        passage.page,
+        passage.paragraph,
+      );
+      if (passage.fromOcr) cite = '$cite · ${labels.ocrTag}';
+      body.write(_pXml(cite, color: '666666', sz: 20, spaceAfter: 80));
+      // separator line between passage blocks
+      body.write(_pXml('', rule: true, sz: 4, spaceAfter: 200));
+    }
+  }
+
+  body.write(
+    _pXml(labels.referencesLabel, bold: true, sz: 26, spaceAfter: 120),
+  );
+  body.write(_pXml('• ${result.reference}', spaceAfter: 60));
+
+  if (result.notices.isNotEmpty) {
+    body.write(
+      _pXml(labels.noticesLabel, bold: true, sz: 26,
+          spaceBefore: 240, spaceAfter: 120),
+    );
+    for (final n in result.notices) {
+      body.write(_pXml('• ${arabic ? n.ar : n.en}', spaceAfter: 60));
+    }
+  }
+
+  body.write(
+    _pXml(labels.footerNote, color: '666666', sz: 18,
+        spaceBefore: 360, spaceAfter: 0),
+  );
+
+  const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      '<Default Extension="xml" ContentType="application/xml"/>'
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      '</Types>';
+  const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+      '</Relationships>';
+  final document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+      '<w:body>$body<w:sectPr/></w:body></w:document>';
+
+  return _zip({
+    '[Content_Types].xml': utf8.encode(contentTypes),
+    '_rels/.rels': utf8.encode(rels),
+    'word/document.xml': utf8.encode(document),
   });
 }
 
