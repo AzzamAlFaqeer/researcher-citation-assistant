@@ -30,7 +30,7 @@ class FakeApi implements Api {
   Future<UploadJob> uploadStatus(String jobId) async => jobScript.removeAt(0);
 
   @override
-  Future<AskResult> ask(String question) async {
+  Future<AskResult> ask(String question, {bool wholeBook = false}) async {
     if (askError != null) throw askError!;
     return askResult!;
   }
@@ -48,9 +48,12 @@ AskResult cannedResult() => AskResult(
       paragraph: '1-2',
       score: 0.44,
       method: 'text',
+      title: 'Sample Research Collection',
     ),
   ],
-  explanation: 'Sleep improves memory consolidation.',
+  // verbatim sentence from the quote, like the real extractive explainer
+  explanation:
+      'Sleep plays a central role in memory consolidation during the night.',
   explanationLabelAr: 'شرح آلي مستخرج من المقاطع أعلاه، وليس نصاً من المرجع.',
   references: const ['R. Searcher (2024). Sample Research Collection.'],
   notices: const [],
@@ -76,7 +79,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'sleep and memory');
     await tester.tap(find.text('ابحث'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Sleep plays a central role'), findsOneWidget);
+    expect(find.textContaining('Sleep plays a central role'), findsWidgets);
     expect(find.textContaining('صفحة 1'), findsOneWidget);
     expect(find.textContaining('شرح آلي'), findsWidgets);
     expect(find.textContaining('R. Searcher (2024)'), findsOneWidget);
