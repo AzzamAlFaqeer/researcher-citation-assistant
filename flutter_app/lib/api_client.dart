@@ -10,7 +10,7 @@ abstract class Api {
   Future<List<DocumentInfo>> listDocuments();
   Future<String> startUpload(String filename, List<int> bytes);
   Future<UploadJob> uploadStatus(String jobId);
-  Future<AskResult> ask(String question);
+  Future<AskResult> ask(String question, {bool wholeBook = false});
   Future<void> deleteDocument(String file);
 }
 
@@ -99,11 +99,12 @@ class ApiClient implements Api {
   });
 
   @override
-  Future<AskResult> ask(String question) => _guard(() async {
+  Future<AskResult> ask(String question, {bool wholeBook = false}) =>
+      _guard(() async {
     final res = await _client.post(
       Uri.parse('$baseUrl/ask'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'question': question}),
+      body: jsonEncode({'question': question, 'whole_book': wholeBook}),
     );
     if (res.statusCode != 200) _fail(res);
     return AskResult.fromJson(
