@@ -44,6 +44,7 @@ class ApiClient implements Api {
       ar: 'نعتذر منك. حدث خطأ غير متوقع (رمز ${res.statusCode}).',
       en: 'We are sorry. Unexpected error (status ${res.statusCode}).',
       suggestionsAr: const ['حاول مرة أخرى، وأعد تشغيل الخادم إن استمر الخطأ.'],
+      suggestionsEn: const ['Try again, and restart the server if it keeps failing.'],
     );
   }
 

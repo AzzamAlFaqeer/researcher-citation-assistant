@@ -91,6 +91,7 @@ class _HomePageState extends State<HomePage> {
   ApiError? _error;
   bool _busy = false;
   final GlobalKey _resultsAnchor = GlobalKey();
+  final GlobalKey _firstOpenKey = GlobalKey();
   bool _uploading = false;
   int _page = 0;
   int _total = 0;
@@ -155,6 +156,7 @@ class _HomePageState extends State<HomePage> {
           ar: 'نعتذر منك. تعذّرت قراءة الملف من جهازك.',
           en: 'We are sorry. The file could not be read from your device.',
           suggestionsAr: const ['أعد اختيار الملف، أو جرّب ملفاً آخر.'],
+          suggestionsEn: const ['Pick the file again, or try another file.'],
         ),
       );
       return;
@@ -250,9 +252,32 @@ class _HomePageState extends State<HomePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _resultsAnchor.currentContext;
       if (!mounted || ctx == null) return;
+      // Default: results start near the top. Quote cards are tall, so when
+      // the first card's "Open quote" row would fall below the fold from
+      // there, align that row near the bottom instead: the action stays
+      // visible and as much of the card as fits stays above it.
+      var target = ctx;
+      var alignment = 0.04;
+      final open = _firstOpenKey.currentContext;
+      final scrollable = Scrollable.maybeOf(ctx);
+      final aBox = ctx.findRenderObject();
+      final oBox = open?.findRenderObject();
+      if (open != null &&
+          scrollable != null &&
+          aBox is RenderBox &&
+          oBox is RenderBox &&
+          aBox.attached &&
+          oBox.attached) {
+        final top = aBox.localToGlobal(Offset.zero).dy;
+        final bottom = oBox.localToGlobal(Offset(0, oBox.size.height)).dy;
+        if (bottom - top > scrollable.position.viewportDimension * 0.92) {
+          target = open;
+          alignment = 0.96;
+        }
+      }
       Scrollable.ensureVisible(
-        ctx,
-        alignment: 0.04,
+        target,
+        alignment: alignment,
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeOutCubic,
       );
@@ -903,6 +928,7 @@ class _HomePageState extends State<HomePage> {
                     quote: r.quotes[n],
                     strings: s,
                     onOpen: () => _openQuote(r.quotes[n]),
+                    openKey: n == 0 ? _firstOpenKey : null,
                   ),
                 ),
               ),
@@ -1157,11 +1183,13 @@ class _QuoteCard extends StatelessWidget {
   final QuoteModel quote;
   final Strings strings;
   final VoidCallback onOpen;
+  final Key? openKey;
   const _QuoteCard({
     required this.number,
     required this.quote,
     required this.strings,
     required this.onOpen,
+    this.openKey,
   });
 
   @override
@@ -1244,6 +1272,7 @@ class _QuoteCard extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: TextButton.icon(
+              key: openKey,
               style: TextButton.styleFrom(
                 minimumSize: const Size(
                   IdMetrics.touchTarget,
@@ -1271,6 +1300,11 @@ class _ErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Tips follow the UI language; Arabic tips are the fallback when the
+    // source gave no English ones.
+    final tips = !strings.ar && error.suggestionsEn.isNotEmpty
+        ? error.suggestionsEn
+        : error.suggestionsAr;
     final t = IdTokens.of(context);
     final theme = Theme.of(context);
     return Padding(
@@ -1296,13 +1330,13 @@ class _ErrorCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (error.suggestionsAr.isNotEmpty) ...[
+                  if (tips.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    for (var i = 0; i < error.suggestionsAr.length; i++)
+                    for (var i = 0; i < tips.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          '${i + 1}. ${error.suggestionsAr[i]}',
+                          '${i + 1}. ${tips[i]}',
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),

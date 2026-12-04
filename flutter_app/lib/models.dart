@@ -188,13 +188,24 @@ class ApiError implements Exception {
   final String en;
   final List<String> suggestionsAr;
 
-  ApiError({required this.ar, required this.en, required this.suggestionsAr});
+  /// English tips, shown when the UI is English. When a server or caller
+  /// gives none, the Arabic tips are shown instead.
+  final List<String> suggestionsEn;
+
+  ApiError({
+    required this.ar,
+    required this.en,
+    required this.suggestionsAr,
+    this.suggestionsEn = const [],
+  });
 
   factory ApiError.fromJson(Map<String, dynamic> json) => ApiError(
     ar: json['ar'] as String? ?? 'حدث خطأ غير متوقع.',
     en: json['en'] as String? ?? 'Unexpected error.',
     suggestionsAr:
         (json['suggestions_ar'] as List?)?.cast<String>() ?? const [],
+    suggestionsEn:
+        (json['suggestions_en'] as List?)?.cast<String>() ?? const [],
   );
 
   /// Used when the server cannot be reached at all.
@@ -205,6 +216,11 @@ class ApiError implements Exception {
       'تأكد أن خادم البحث يعمل (uvicorn rca.api:app).',
       'تحقق من عنوان الخادم في إعدادات التطبيق.',
       'تحقق من اتصالك بالشبكة.',
+    ],
+    suggestionsEn: const [
+      'Check that the search server is running (uvicorn rca.api:app).',
+      'Check the server address.',
+      'Check your network connection.',
     ],
   );
 }
