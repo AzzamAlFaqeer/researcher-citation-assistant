@@ -113,6 +113,14 @@ for s in json.load(open(sys.argv[1])):
                 if r: tap(r); time.sleep(2)
                 c = cands()
                 if c: n = c[0]; break
+        for _retry in range(3):
+            if n: break
+            time.sleep(5)
+            for root in ["Show roots", "Downloads", "Images", "Recent"]:
+                r = find(root, tries=1)
+                if r: tap(r); time.sleep(1.5)
+                c = cands()
+                if c: n = c[0]; break
         dumpnodes("picker-" + name)
         if not n:
             print("MISSING pick", name, [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:30], flush=True)
