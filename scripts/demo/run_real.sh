@@ -15,4 +15,7 @@ for i in $(seq 1 30); do
 done
 echo "mediastore indexed=$indexed"
 adb shell ls -l /sdcard/Download/
+adb shell content call --uri content://media --method scan_volume --arg external_primary || true
+sleep 8
+adb shell content query --uri content://media/external/file --projection _display_name --where "_data like '/storage/emulated/0/%'" 2>&1 | grep -iE "etls|cafe|grocery" || echo "WARNING: files not in MediaStore"
 bash scripts/demo/record_and_drive.sh flutter_app/build/app/outputs/flutter-apk/app-debug.apk com.azzam.citation_assistant scripts/demo/steps_real.json demo-out
