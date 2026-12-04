@@ -43,9 +43,12 @@ def nodes():
                     "w": x2 - x1, "h": y2 - y1})
     return res
 
-def find(label, tries=6, bottom=False):
+def find(label, tries=6, bottom=False, exact=False):
     for _ in range(tries):
-        hits = [n for n in nodes() if norm(label) in norm(n["text"]) or norm(label) in norm(n["desc"])]
+        if exact:
+            hits = [n for n in nodes() if norm(label) == norm(n["text"].strip()) or norm(label) == norm(n["desc"].strip())]
+        else:
+            hits = [n for n in nodes() if norm(label) in norm(n["text"]) or norm(label) in norm(n["desc"])]
         if hits:
             return max(hits, key=lambda n: n["cy"]) if bottom else hits[0]
         time.sleep(1)
@@ -70,6 +73,14 @@ def app_focused():
             return (PKG in line) if PKG else True
     return False
 
+def app_ok():
+    """Lenient focus check for the guard: the app, its keyboard, or a transient null focus is fine."""
+    o = adb("shell", "dumpsys", "window", out=True) or ""
+    for line in o.splitlines():
+        if "mCurrentFocus" in line:
+            return (PKG in line or "InputMethod" in line or "null" in line) if PKG else True
+    return True
+
 def shot(name):
     if not OUT: return
     os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
@@ -87,7 +98,8 @@ W, H = size()
 def recover(why=""):
     """Dismiss ANR dialogs and bring the app back if it lost focus."""
     for _ in range(3):
-        if app_focused(): return True
+        time.sleep(1.5)
+        if app_ok(): return True
         ns = nodes()
         w = [x for x in ns if x["text"] == "Wait" or x["desc"] == "Wait"]
         if w: tap(w[0]); print("dismissed ANR (Wait)", flush=True); time.sleep(3); continue
@@ -102,7 +114,7 @@ _search_retry = 0
 _last_open = ""
 while _i < len(_steps):
     s = _steps[_i]; _i += 1
-    if PKG and not ("wait" in s or "mark" in s or "pick" in s) and not app_focused():
+    if PKG and not ("wait" in s or "mark" in s or "pick" in s) and not app_ok():
         recover(str(list(s.values())[0])[:30])
     if "wait" in s:
         time.sleep(s["wait"])
@@ -177,13 +189,24 @@ while _i < len(_steps):
                 if app_focused(): break
                 adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
         time.sleep(1.0)
+    elif "lang" in s:
+        # {"lang": ["Upload PDF", "English", "العربية"]}: make sure label `want` is on screen,
+        # tapping whichever language toggle is present (at most twice), then verify.
+        want, togs = s["lang"][0], s["lang"][1:]
+        for _t in range(3):
+            if find(want, tries=2): print("lang ok", want, flush=True); break
+            for tg in togs:
+                tn = find(tg, tries=1, exact=True)
+                if tn: tap(tn); print("lang toggle", tg, flush=True); time.sleep(2); break
+        else:
+            print("LANG MISSING", want, flush=True)
     elif "tap" in s:
-        n = find(s["tap"], tries=2 if s.get("scroll") else 6, bottom=bool(s.get("bottom")))
+        n = find(s["tap"], tries=2 if s.get("scroll") else 6, bottom=bool(s.get("bottom")), exact=bool(s.get("exact")))
         for _ in range(5 if s.get("scroll") else 0):
             if n: break
             adb("shell", "input", "swipe", str(W//2), str(int(H*.75)), str(W//2), str(int(H*.35)), "400")
             time.sleep(1.2)
-            n = find(s["tap"], tries=1)
+            n = find(s["tap"], tries=1, exact=bool(s.get("exact")))
         if n: tap(n); print("tapped", s["tap"], flush=True); _last_open = s["tap"]
         else: print("MISSING tap", s["tap"], [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:25], flush=True)
         time.sleep(s.get("settle", 1.8))
