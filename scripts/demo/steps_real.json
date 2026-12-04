@@ -8,15 +8,14 @@
  {
   "lang": [
    "Upload PDF",
-   "English",
-   "العربية"
+   "English"
   ]
  },
  {
   "mark": "upload"
  },
  {
-  "tap": "Upload PDF",
+  "tap": "Upload PDF|رفع PDF",
   "settle": 4
  },
  {
@@ -36,14 +35,13 @@
  },
  {
   "lang": [
-   "Your topic or question",
-   "English",
-   "العربية"
+   "Search",
+   "English"
   ]
  },
  {
   "type": [
-   "Your topic or question",
+   "Your topic or question|موضوع بحثك أو سؤالك",
    "older adults sleep memory decline",
    0
   ]
@@ -52,7 +50,7 @@
   "wait": 1.5
  },
  {
-  "tap": "Search",
+  "tap": "Search|ابحث",
   "settle": 5
  },
  {
@@ -71,7 +69,7 @@
   "wait": 2.5
  },
  {
-  "tap": "Open quote",
+  "tap": "Open quote|فتح الاقتباس",
   "settle": 4
  },
  {
@@ -100,26 +98,25 @@
  },
  {
   "clear": [
-   "Your topic or question",
+   "Your topic or question|موضوع بحثك أو سؤالك",
    0
   ]
  },
  {
   "lang": [
-   "Your topic or question",
-   "English",
-   "العربية"
+   "Search",
+   "English"
   ]
  },
  {
   "type": [
-   "Your topic or question",
+   "Your topic or question|موضوع بحثك أو سؤالك",
    "effect of sleep on motor memory",
    0
   ]
  },
  {
-  "tap": "Search",
+  "tap": "Search|ابحث",
   "settle": 5
  },
  {
@@ -151,26 +148,25 @@
  },
  {
   "clear": [
-   "Your topic or question",
+   "Your topic or question|موضوع بحثك أو سؤالك",
    0
   ]
  },
  {
   "lang": [
-   "Your topic or question",
-   "English",
-   "العربية"
+   "Search",
+   "English"
   ]
  },
  {
   "type": [
-   "Your topic or question",
+   "Your topic or question|موضوع بحثك أو سؤالك",
    "blockchain smart contract gas fees",
    0
   ]
  },
  {
-  "tap": "Search",
+  "tap": "Search|ابحث",
   "settle": 5
  },
  {
