@@ -82,6 +82,18 @@ def app_ok():
             return (PKG in line or "InputMethod" in line or "null" in line) if PKG else True
     return True
 
+def ime_shown():
+    o = adb("shell", "dumpsys", "input_method", out=True) or ""
+    return "mInputShown=true" in o or "isInputViewShown=true" in o
+
+def close_ime():
+    """Close the soft keyboard only if it is showing; a blind BACK would leave the app."""
+    if ime_shown():
+        adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(0.8)
+        if not app_ok():
+            print("BACK left the app; relaunching", flush=True)
+            adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(3)
+
 def shot(name):
     if not OUT: return
     os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
@@ -231,7 +243,7 @@ while _i < len(_steps):
         if n:
             tap(n); time.sleep(0.6)
             adb("shell", "input", "text", text.replace(" ", "%s"))
-            adb("shell", "input", "keyevent", "KEYCODE_BACK"); print("typed into", label, flush=True)
+            time.sleep(0.5); close_ime(); print("typed into", label, flush=True)
         else: print("MISSING field", label, flush=True)
         time.sleep(1.0)
     elif "clear" in s:
@@ -243,7 +255,7 @@ while _i < len(_steps):
         if n:
             tap(n); time.sleep(0.6)
             adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * 70))
-            adb("shell", "input", "keyevent", "KEYCODE_BACK"); print("cleared", label, flush=True)
+            time.sleep(0.5); close_ime(); print("cleared", label, flush=True)
         else: print("MISSING clear", label, flush=True)
         time.sleep(1.0)
     elif "typefirst" in s:
