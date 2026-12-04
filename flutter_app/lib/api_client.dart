@@ -108,9 +108,13 @@ class ApiClient implements Api {
       body: jsonEncode({'question': question, 'whole_book': wholeBook}),
     );
     if (res.statusCode != 200) _fail(res);
-    return AskResult.fromJson(
-      jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>,
-    );
+    final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    // A question the documents cannot answer is a normal 200 refusal; the
+    // app shows it as the same polite apology card as any server error.
+    if (body['refused'] == true && body['error'] is Map<String, dynamic>) {
+      throw ApiError.fromJson(body['error'] as Map<String, dynamic>);
+    }
+    return AskResult.fromJson(body);
   });
 
   @override

@@ -90,6 +90,7 @@ class _HomePageState extends State<HomePage> {
   int _summarySerial = 0;
   ApiError? _error;
   bool _busy = false;
+  final GlobalKey _resultsAnchor = GlobalKey();
   bool _uploading = false;
   int _page = 0;
   int _total = 0;
@@ -240,6 +241,22 @@ class _HomePageState extends State<HomePage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    _scrollToResults();
+  }
+
+  /// After a search the results (or the refusal card) sit below the search
+  /// box, often below the fold. Bring them into view once they are built.
+  void _scrollToResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _resultsAnchor.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.04,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   Future<void> _delete(DocumentInfo doc) async {
@@ -609,6 +626,8 @@ class _HomePageState extends State<HomePage> {
         if (_busy) _Skeleton(label: s.summarizing),
         if (_summary != null) ..._summaryResults(context, _summary!),
       ] else ...[
+        if (_result != null || _error != null)
+          SizedBox(key: _resultsAnchor, height: 0),
         if (_documents.isEmpty && _result == null && _error == null && !_busy)
           Reveal(child: _hero(context)),
         if (_error != null)
