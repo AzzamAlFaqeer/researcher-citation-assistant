@@ -127,8 +127,31 @@ for s in json.load(open(sys.argv[1])):
         else:
             print("picking node", (n["text"] or n["desc"])[:40], flush=True)
             tap(n); time.sleep(2.5)
-            for attempt in range(6):
+            def _strategies():
+                yield "enter", lambda: adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+                yield "retap", lambda: tap(n)
+                yield "doubletap", lambda: (tap(n), time.sleep(0.15), tap(n))
+                yield "leftarea", lambda: adb("shell", "input", "tap", str(n["cx"] - 150), str(max(n["cy"] - 250, 300)))
+                def _lp():
+                    adb("shell", "input", "swipe", str(n["cx"]), str(n["cy"]), str(n["cx"]), str(n["cy"]), "900"); time.sleep(1.5)
+                    for lab in ["Open", "Select", "Done"]:
+                        cn = [x for x in nodes() if lab.lower() == (x["text"] + x["desc"]).strip().lower()]
+                        if cn: tap(cn[-1]); return
+                yield "longpress", _lp
+                def _lv():
+                    lv = find("List view", tries=1)
+                    if lv: tap(lv); time.sleep(1.5)
+                    c4 = cands()
+                    if c4: tap(c4[0])
+                yield "listview", _lv
+            _strat = _strategies()
+            for attempt in range(8):
                 if app_focused(): print("picker closed, app focused", flush=True); break
+                if attempt >= 1:
+                    try:
+                        nm, fn = next(_strat); print("strategy", nm, flush=True); fn(); time.sleep(2.5)
+                        if app_focused(): print("picker closed via", nm, flush=True); break
+                    except StopIteration: pass
                 done = False
                 for c2 in confirm:
                     cn = [x for x in nodes() if norm(c2) == norm(x["text"]) or norm(c2) == norm(x["desc"])]
