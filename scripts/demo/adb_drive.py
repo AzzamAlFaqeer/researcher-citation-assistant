@@ -59,12 +59,79 @@ def size():
     m = re.search(r"(\d+)x(\d+)", o)
     return (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
 
+import os
+PKG = os.environ.get("APP_PKG", "")
+OUT = os.environ.get("DEMO_OUT", "")
+
+def app_focused():
+    o = adb("shell", "dumpsys", "window", out=True) or ""
+    for line in o.splitlines():
+        if "mCurrentFocus" in line:
+            return (PKG in line) if PKG else True
+    return False
+
+def shot(name):
+    if not OUT: return
+    os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
+    with open(os.path.join(OUT, "shots", name + ".png"), "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+
+def dumpnodes(name):
+    if not OUT: return
+    os.makedirs(os.path.join(OUT, "shots"), exist_ok=True)
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    adb("pull", "/sdcard/ui.xml", os.path.join(OUT, "shots", name + ".xml"))
+
 W, H = size()
 for s in json.load(open(sys.argv[1])):
     if "wait" in s:
         time.sleep(s["wait"])
     elif "mark" in s:
-        print("MARK", s["mark"], flush=True)
+        print("MARK", s["mark"], "app_focused=%s" % app_focused(), flush=True)
+        shot(s["mark"])
+    elif "pick" in s:
+        name = s["pick"]
+        confirm = s.get("confirm", ["Select", "Open", "Choose", "Done"])
+        def cands():
+            res = [x for x in nodes() if (norm(name) in norm(x["text"]) or norm(name) in norm(x["desc"]))
+                   and "preview" not in x["desc"].lower() and "expand" not in x["desc"].lower()]
+            if not res and s.get("any"):
+                allx = [x for x in nodes() if s["any"] in (x["text"] + x["desc"]).lower()
+                        and "preview" not in x["desc"].lower() and "expand" not in x["desc"].lower()]
+                allx.sort(key=lambda x: (x["cy"], x["cx"]))
+                i = min(s.get("index", 0), len(allx) - 1)
+                res = [allx[i]] if allx and i >= 0 else []
+            return res
+        n = None
+        for _ in range(3):
+            c = cands()
+            if c: n = c[0]; break
+            time.sleep(1)
+        if not n:
+            for root in s.get("roots", ["Show roots", "Downloads", "Images", "Recent"]):
+                r = find(root, tries=2)
+                if r: tap(r); time.sleep(2)
+                c = cands()
+                if c: n = c[0]; break
+        dumpnodes("picker-" + name)
+        if not n:
+            print("MISSING pick", name, [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:30], flush=True)
+        else:
+            print("picking node", (n["text"] or n["desc"])[:40], flush=True)
+            tap(n); time.sleep(2.5)
+            for attempt in range(6):
+                if app_focused(): print("picker closed, app focused", flush=True); break
+                done = False
+                for c2 in confirm:
+                    cn = [x for x in nodes() if norm(c2) == norm(x["text"]) or norm(c2) == norm(x["desc"])]
+                    if cn: tap(cn[-1]); done = True; print("confirm", c2, flush=True); break
+                if not done:
+                    c3 = cands()
+                    if c3: tap(c3[0])
+                time.sleep(2.5)
+            else:
+                print("PICKER STILL OPEN", flush=True); shot("picker-stuck-" + name)
+        time.sleep(1.0)
     elif "tap" in s:
         n = find(s["tap"], tries=2 if s.get("scroll") else 6, bottom=bool(s.get("bottom")))
         for _ in range(5 if s.get("scroll") else 0):
