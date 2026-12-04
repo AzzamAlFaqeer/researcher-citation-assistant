@@ -44,11 +44,12 @@ def nodes():
     return res
 
 def find(label, tries=6, bottom=False, exact=False):
+    labels = [norm(x) for x in label.split("|") if x.strip()]
     for _ in range(tries):
         if exact:
-            hits = [n for n in nodes() if norm(label) == norm(n["text"].strip()) or norm(label) == norm(n["desc"].strip())]
+            hits = [n for n in nodes() if any(l == norm(n["text"].strip()) or l == norm(n["desc"].strip()) for l in labels)]
         else:
-            hits = [n for n in nodes() if norm(label) in norm(n["text"]) or norm(label) in norm(n["desc"])]
+            hits = [n for n in nodes() if any(l in norm(n["text"]) or l in norm(n["desc"]) for l in labels)]
         if hits:
             return max(hits, key=lambda n: n["cy"]) if bottom else hits[0]
         time.sleep(1)
@@ -103,7 +104,8 @@ def recover(why=""):
         ns = nodes()
         w = [x for x in ns if x["text"] == "Wait" or x["desc"] == "Wait"]
         if w: tap(w[0]); print("dismissed ANR (Wait)", flush=True); time.sleep(3); continue
-        print("RECOVER app not focused", why, flush=True)
+        fl = [l.strip() for l in (adb("shell", "dumpsys", "window", out=True) or "").splitlines() if "mCurrentFocus" in l]
+        print("RECOVER app not focused", why, fl[:1], flush=True)
         adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
         time.sleep(5)
     return app_focused()
@@ -196,16 +198,14 @@ while _i < len(_steps):
                 adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
         time.sleep(1.0)
     elif "lang" in s:
-        # {"lang": ["Upload PDF", "English", "العربية"]}: make sure label `want` is on screen,
-        # tapping whichever language toggle is present (at most twice), then verify.
-        want, togs = s["lang"][0], s["lang"][1:]
-        for _t in range(3):
-            if find(want, tries=2): print("lang ok", want, flush=True); break
-            for tg in togs:
-                tn = find(tg, tries=1, exact=True)
-                if tn: tap(tn); print("lang toggle", tg, flush=True); time.sleep(2); break
+        # {"lang": [wanted_label, toggle_label]}: if the wanted (English) label is not on screen,
+        # tap the toggle once and verify. Never loops back and forth.
+        want, tog = s["lang"][0], s["lang"][1]
+        if find(want, tries=2): print("lang ok", want, flush=True)
         else:
-            print("LANG MISSING", want, flush=True)
+            tn = find(tog, tries=2, exact=True)
+            if tn: tap(tn); time.sleep(2.5)
+            print("lang toggled" if tn else "LANG no toggle", "->", "ok" if find(want, tries=2) else "still missing", flush=True)
     elif "tap" in s:
         n = find(s["tap"], tries=2 if s.get("scroll") else 6, bottom=bool(s.get("bottom")), exact=bool(s.get("exact")))
         for _ in range(5 if s.get("scroll") else 0):
@@ -216,7 +216,7 @@ while _i < len(_steps):
         if n: tap(n); print("tapped", s["tap"], flush=True); _last_open = s["tap"]
         else: print("MISSING tap", s["tap"], [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:25], flush=True)
         time.sleep(s.get("settle", 1.8))
-        if s.get("tap") == "Search" and PKG and not app_focused() and _search_retry < 3:
+        if str(s.get("tap")).startswith("Search") and PKG and not app_focused() and _search_retry < 3:
             _search_retry += 1
             print("Search lost focus; recovering and retrying", flush=True)
             if recover("after-search"):
