@@ -59,12 +59,8 @@ jobs:
           disable-animations: false
           force-avd-creation: true
           emulator-boot-timeout: 900
-          pre-emulator-launch-script: |
-            for c in $HOME/.android/avd/*.avd/config.ini; do
-              sed -i '/^hw.keyboard=/d' "$c"
-              echo 'hw.keyboard=no' >> "$c"
-              echo "patched $c"; grep -n keyboard "$c"
-            done
+          enable-hw-keyboard: false
+          pre-emulator-launch-script: bash scripts/demo/patch_avd.sh
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: bash scripts/demo/run_real.sh
       - uses: actions/upload-artifact@v4
