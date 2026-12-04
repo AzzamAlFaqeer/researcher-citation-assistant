@@ -213,6 +213,13 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// Example chip: fill the search field and run the search. No keyboard.
+  Future<void> _askExample(String query) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _question.text = query;
+    await _ask();
+  }
+
   Future<void> _ask({bool wholeBook = false}) async {
     setState(() {
       _busy = true;
@@ -485,6 +492,21 @@ class _HomePageState extends State<HomePage> {
             ),
             label: Text(s.ask),
           ),
+        ),
+        const SizedBox(height: 12),
+        Text(s.examplesLabel, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, ex) in s.exampleQuestions.indexed)
+              ActionChip(
+                key: Key('example-chip-$i'),
+                label: Text(ex.$1),
+                onPressed: _busy ? null : () => _askExample(ex.$2),
+              ),
+          ],
         ),
       ],
     );

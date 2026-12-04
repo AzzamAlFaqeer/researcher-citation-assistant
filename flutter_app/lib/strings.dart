@@ -19,6 +19,26 @@ class Strings {
     'مثال: أثر النوم على ترسيخ الذاكرة',
     'Example: how sleep affects memory',
   );
+  String get examplesLabel => _p('أمثلة جاهزة، اضغط على سؤال', 'Try an example, tap one');
+
+  /// Example chips for the sample paper (Weighall and Kellar, 2023, sleep and
+  /// memory). The label follows the UI language; the text put in the search
+  /// field is always the English query, because the sample paper is English.
+  /// The third one has no match in the paper and shows the polite refusal.
+  List<(String label, String query)> get exampleQuestions => [
+    (
+      _p('كبار السن: النوم وتراجع الذاكرة', 'Older adults: sleep and memory decline'),
+      'older adults sleep memory decline',
+    ),
+    (
+      _p('النوم والذاكرة الحركية', 'Sleep and motor memory'),
+      'effect of sleep on motor memory',
+    ),
+    (
+      _p('رسوم الغاز في العقود الذكية (خارج موضوع البحث)', 'Smart contract gas fees (not in this paper)'),
+      'blockchain smart contract gas fees',
+    ),
+  ];
   String engine(String name) => _p('المحرك: $name', 'Engine: $name');
   String get noDocs => _p(
     'لا مستندات بعد. ارفع كتاباً أو بحثاً.',
