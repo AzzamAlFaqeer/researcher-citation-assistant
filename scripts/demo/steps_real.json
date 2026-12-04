@@ -6,8 +6,11 @@
   "mark": "home"
  },
  {
-  "tap": "English",
-  "settle": 2.5
+  "lang": [
+   "Upload PDF",
+   "English",
+   "العربية"
+  ]
  },
  {
   "mark": "upload"
@@ -30,6 +33,13 @@
  },
  {
   "mark": "uploaded"
+ },
+ {
+  "lang": [
+   "Your topic or question",
+   "English",
+   "العربية"
+  ]
  },
  {
   "type": [
@@ -95,6 +105,13 @@
   ]
  },
  {
+  "lang": [
+   "Your topic or question",
+   "English",
+   "العربية"
+  ]
+ },
+ {
   "type": [
    "Your topic or question",
    "effect of sleep on motor memory",
@@ -136,6 +153,13 @@
   "clear": [
    "Your topic or question",
    0
+  ]
+ },
+ {
+  "lang": [
+   "Your topic or question",
+   "English",
+   "العربية"
   ]
  },
  {
