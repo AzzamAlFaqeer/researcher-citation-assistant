@@ -8,6 +8,7 @@ mkdir -p "$out"
 export APP_PKG="$pkg" DEMO_OUT="$out"
 adb install -r "$apk"
 adb shell settings put system show_touches 1 || true
+adb shell settings put secure show_ime_with_hard_keyboard 1 || true
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
