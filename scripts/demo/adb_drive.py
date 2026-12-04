@@ -99,6 +99,7 @@ def recover(why=""):
 _steps = json.load(open(sys.argv[1]))
 _i = 0
 _search_retry = 0
+_last_open = ""
 while _i < len(_steps):
     s = _steps[_i]; _i += 1
     if PKG and not ("wait" in s or "mark" in s or "pick" in s) and not app_focused():
@@ -110,7 +111,6 @@ while _i < len(_steps):
         shot(s["mark"])
     elif "pick" in s:
         name = s["pick"]
-        confirm = s.get("confirm", ["Select", "Open", "Choose", "Done"])
         def cands():
             res = [x for x in nodes() if (norm(name) in norm(x["text"]) or norm(name) in norm(x["desc"]))
                    and "preview" not in x["desc"].lower() and "expand" not in x["desc"].lower()]
@@ -121,83 +121,61 @@ while _i < len(_steps):
                 i = min(s.get("index", 0), len(allx) - 1)
                 res = [allx[i]] if allx and i >= 0 else []
             return res
-        n = None
         def poll(sec):
             t0 = time.time()
             while time.time() - t0 < sec:
                 c = cands()
                 if c: return c[0]
-                time.sleep(1.5)
+                time.sleep(1.0)
             return None
-        n = poll(10)
-        for rnd in range(3):
-            if n: break
-            for root in ["Downloads", "Images", "Documents", "Recent"]:
-                # open the drawer (if not already open), pick the root, then wait for the slow listing
-                if not find(root, tries=1):
+        def picker_open():
+            return not app_focused()
+        def try_select(n):
+            """dpad first (the strategy that works), then the others."""
+            strategies = [
+                ("dpad", lambda: (adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN"), time.sleep(0.6), adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER"))),
+                ("shortpress", lambda: n and adb("shell", "input", "swipe", str(n["cx"]), str(n["cy"]), str(n["cx"]), str(n["cy"]), "60")),
+                ("touchscreen", lambda: n and adb("shell", "input", "touchscreen", "tap", str(n["cx"]), str(n["cy"]))),
+                ("enter", lambda: adb("shell", "input", "keyevent", "KEYCODE_ENTER")),
+                ("retap", lambda: n and tap(n)),
+            ]
+            for nm, fn in strategies:
+                print("strategy", nm, flush=True)
+                fn(); time.sleep(3)
+                if app_focused():
+                    print("picker closed via", nm, flush=True); return True
+            return False
+        ok = False
+        for attempt in range(3):
+            if attempt:
+                # leave whatever state the picker is in, then reopen it from the app
+                for _ in range(5):
+                    if app_focused(): break
+                    adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
+                print("PICK retry", attempt, "app_focused=%s" % app_focused(), flush=True)
+                if _last_open:
+                    o = find(_last_open, tries=3)
+                    if o: tap(o); time.sleep(4)
+            n = poll(6)
+            if not n:
+                # one navigation to Downloads, then wait for the slow listing. No search mode.
+                if not find("Downloads", tries=1):
                     r = find("Show roots", tries=1)
                     if r: tap(r); time.sleep(2)
-                r = find(root, tries=2)
-                if r: tap(r); print("root", root, flush=True)
-                n = poll(14)
-                if n: break
-            if n: break
-            # last resort this round: search by file name
-            sr = find("Search", tries=1)
-            if sr:
-                tap(sr); time.sleep(1.5)
-                adb("shell", "input", "text", name.replace(" ", "%s")[:40]); time.sleep(1)
-                adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-                n = poll(10)
-                if n: print("found via search", flush=True)
-        dumpnodes("picker-" + name)
-        if not n:
-            print("MISSING pick", name, [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:30], flush=True)
-        else:
-            print("picking node", (n["text"] or n["desc"])[:40], flush=True)
-            tap(n); time.sleep(2.5)
-            def _strategies():
-                def _dpad():
-                    adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN"); time.sleep(0.6)
-                    adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
-                yield "dpad", _dpad
-                yield "shortpress", lambda: adb("shell", "input", "swipe", str(n["cx"]), str(n["cy"]), str(n["cx"]), str(n["cy"]), "60")
-                yield "touchscreen", lambda: adb("shell", "input", "touchscreen", "tap", str(n["cx"]), str(n["cy"]))
-                yield "mouse", lambda: adb("shell", "input", "mouse", "tap", str(n["cx"]), str(n["cy"]))
-                yield "enter", lambda: adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-                yield "retap", lambda: tap(n)
-                yield "doubletap", lambda: (tap(n), time.sleep(0.15), tap(n))
-                yield "leftarea", lambda: adb("shell", "input", "tap", str(n["cx"] - 150), str(max(n["cy"] - 250, 300)))
-                def _lp():
-                    adb("shell", "input", "swipe", str(n["cx"]), str(n["cy"]), str(n["cx"]), str(n["cy"]), "900"); time.sleep(1.5)
-                    for lab in ["Open", "Select", "Done"]:
-                        cn = [x for x in nodes() if lab.lower() == (x["text"] + x["desc"]).strip().lower()]
-                        if cn: tap(cn[-1]); return
-                yield "longpress", _lp
-                def _lv():
-                    lv = find("List view", tries=1)
-                    if lv: tap(lv); time.sleep(1.5)
-                    c4 = cands()
-                    if c4: tap(c4[0])
-                yield "listview", _lv
-            _strat = _strategies()
-            for attempt in range(14):
-                if app_focused(): print("picker closed, app focused", flush=True); break
-                if attempt >= 1:
-                    try:
-                        nm, fn = next(_strat); print("strategy", nm, flush=True); fn(); time.sleep(2.5); shot("strategy-" + nm)
-                        if app_focused(): print("picker closed via", nm, flush=True); break
-                    except StopIteration: pass
-                done = False
-                for c2 in confirm:
-                    cn = [x for x in nodes() if norm(c2) == norm(x["text"]) or norm(c2) == norm(x["desc"])]
-                    if cn: tap(cn[-1]); done = True; print("confirm", c2, flush=True); break
-                if not done:
-                    c3 = cands()
-                    if c3: tap(c3[0])
-                time.sleep(2.5)
-            else:
-                print("PICKER STILL OPEN", flush=True); shot("picker-stuck-" + name)
+                r = find("Downloads", tries=2)
+                if r: tap(r); print("root Downloads", flush=True)
+                n = poll(20)
+            dumpnodes("picker-" + name)
+            print("picking node" if n else "MISSING pick node (blind dpad)", name, flush=True)
+            if n: tap(n); time.sleep(2.5)
+            if app_focused() or try_select(n):
+                ok = True; break
+            shot("picker-stuck-%d" % attempt)
+        if not ok:
+            print("PICKER STILL OPEN", flush=True)
+            for _ in range(5):
+                if app_focused(): break
+                adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(1.5)
         time.sleep(1.0)
     elif "tap" in s:
         n = find(s["tap"], tries=2 if s.get("scroll") else 6, bottom=bool(s.get("bottom")))
@@ -206,7 +184,7 @@ while _i < len(_steps):
             adb("shell", "input", "swipe", str(W//2), str(int(H*.75)), str(W//2), str(int(H*.35)), "400")
             time.sleep(1.2)
             n = find(s["tap"], tries=1)
-        if n: tap(n); print("tapped", s["tap"], flush=True)
+        if n: tap(n); print("tapped", s["tap"], flush=True); _last_open = s["tap"]
         else: print("MISSING tap", s["tap"], [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:25], flush=True)
         time.sleep(s.get("settle", 1.8))
         if s.get("tap") == "Search" and PKG and not app_focused() and _search_retry < 3:
