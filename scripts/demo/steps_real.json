@@ -40,11 +40,8 @@
   ]
  },
  {
-  "wait": 1.5
- },
- {
   "tap": "كبار السن|Older adults",
-  "settle": 6
+  "settle": 5
  },
  {
   "mark": "q1-results"
@@ -75,7 +72,7 @@
   "back": true
  },
  {
-  "wait": 2
+  "wait": 2.5
  },
  {
   "swipe": "down"
@@ -87,17 +84,17 @@
   "swipe": "down"
  },
  {
-  "wait": 1
+  "swipe": "down"
  },
  {
-  "lang": [
-   "Search",
-   "English"
-  ]
+  "wait": 1.5
+ },
+ {
+  "mark": "top-after-quote"
  },
  {
   "tap": "النوم والذاكرة الحركية|Sleep and motor memory",
-  "settle": 6
+  "settle": 5
  },
  {
   "mark": "q2-results"
@@ -124,17 +121,14 @@
   "swipe": "down"
  },
  {
-  "wait": 1
+  "swipe": "down"
  },
  {
-  "lang": [
-   "Search",
-   "English"
-  ]
+  "wait": 1.5
  },
  {
   "tap": "رسوم الغاز|Smart contract gas fees",
-  "settle": 6
+  "settle": 5
  },
  {
   "mark": "q3-refusal"
