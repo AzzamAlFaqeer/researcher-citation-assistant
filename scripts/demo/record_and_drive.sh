@@ -9,6 +9,9 @@ export APP_PKG="$pkg" DEMO_OUT="$out"
 adb install -r "$apk"
 adb shell settings put system show_touches 1 || true
 adb shell settings put secure show_ime_with_hard_keyboard 1 || true
+adb shell ime enable com.android.inputmethod.latin/.LatinIME || true
+adb shell ime set com.android.inputmethod.latin/.LatinIME || true
+adb shell ime list -s || true
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
