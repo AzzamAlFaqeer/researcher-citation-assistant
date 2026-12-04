@@ -168,16 +168,22 @@ while _i < len(_steps):
                 if _last_open:
                     o = find(_last_open, tries=3)
                     if o: tap(o); time.sleep(4)
-            n = poll(6)
+            # Stay in the opening view (Recent) first and give MediaStore time to list the file.
+            n = poll(30 if attempt == 0 else 20)
             if not n:
-                # one navigation to Downloads, then wait for the slow listing. No search mode.
+                # Not listed: go to Downloads and wait again (the listing loads slowly).
                 if not find("Downloads", tries=1):
                     r = find("Show roots", tries=1)
                     if r: tap(r); time.sleep(2)
                 r = find("Downloads", tries=2)
                 if r: tap(r); print("root Downloads", flush=True)
-                n = poll(20)
+                n = poll(25)
             dumpnodes("picker-" + name)
+            empty = any("no items" in (x["text"] + x["desc"]).lower() for x in nodes())
+            if not n and empty:
+                print("picker lists No items; not selecting (file not indexed)", flush=True)
+                shot("picker-empty-%d" % attempt)
+                continue
             print("picking node" if n else "MISSING pick node (blind dpad)", name, flush=True)
             if n: tap(n); time.sleep(2.5)
             if app_focused() or try_select(n):
