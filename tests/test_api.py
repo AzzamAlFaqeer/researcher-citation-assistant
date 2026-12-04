@@ -66,15 +66,29 @@ def test_polite_error_on_empty_question(client):
     assert detail["suggestions_ar"] and detail["suggestions_en"]
 
 
-def test_polite_error_on_unrelated_question(client):
+def test_unrelated_question_is_a_normal_refusal_not_an_http_error(client):
     c, tmp_path = client
     c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
-    res = c.post("/ask", json={"question": "zzqqxx vvwwuu"})
-    assert res.status_code == 422
-    detail = res.json()["detail"]
-    # suggestions travel in their own list so clients can render them once
-    assert "حلول مقترحة" not in detail["ar"]
-    assert detail["suggestions_ar"]
+    for q in ["zzqqxx vvwwuu", "blockchain smart contract gas fees"]:
+        res = c.post("/ask", json={"question": q})
+        assert res.status_code == 200, q
+        body = res.json()
+        assert body["refused"] is True
+        assert body["quotes"] == [] and body["explanation"] is None
+        err = body["error"]
+        assert "نعتذر" in err["ar"] and "We are sorry" in err["en"]
+        # suggestions travel in their own list so clients can render them once
+        assert "حلول مقترحة" not in err["ar"]
+        assert err["suggestions_ar"] and err["suggestions_en"]
+
+
+def test_answered_question_is_not_marked_refused(client):
+    c, tmp_path = client
+    c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
+    res = c.post("/ask", json={"question": "How does sleep affect memory consolidation?"})
+    assert res.status_code == 200
+    assert not res.json().get("refused")
+    assert res.json()["quotes"]
 
 
 def test_polite_error_on_bad_upload(client):
@@ -107,8 +121,8 @@ def test_error_payload_has_no_duplicate_suggestions(client):
     c, tmp_path = client
     c.post("/documents", files={"file": ("sample.pdf", sample_pdf_bytes(tmp_path), "application/pdf")})
     res = c.post("/ask", json={"question": "زقزق كلمات بلا أي معنى مفهرس"})
-    assert res.status_code == 422
-    detail = res.json()["detail"]
+    assert res.status_code == 200 and res.json()["refused"] is True
+    detail = res.json()["error"]
     assert detail["suggestions_ar"], "expected suggestions list"
     for s in detail["suggestions_ar"]:
         assert s not in detail["ar"], "suggestion text duplicated inside detail"
