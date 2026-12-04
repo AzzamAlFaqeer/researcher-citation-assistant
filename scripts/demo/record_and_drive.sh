@@ -5,6 +5,7 @@
 set -uo pipefail
 apk="$1"; pkg="$2"; steps="$3"; out="$4"
 mkdir -p "$out"
+export APP_PKG="$pkg" DEMO_OUT="$out"
 adb install -r "$apk"
 adb shell settings put system show_touches 1 || true
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
