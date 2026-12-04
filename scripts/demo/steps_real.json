@@ -47,16 +47,7 @@
   "mark": "q1-results"
  },
  {
-  "swipe": "up"
- },
- {
-  "wait": 2
- },
- {
-  "swipe": "up"
- },
- {
-  "wait": 2.5
+  "wait": 3
  },
  {
   "tap": "فتح الاقتباس|Open quote",
