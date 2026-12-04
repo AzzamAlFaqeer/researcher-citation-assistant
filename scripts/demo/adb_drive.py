@@ -138,6 +138,13 @@ for s in json.load(open(sys.argv[1])):
             print("picking node", (n["text"] or n["desc"])[:40], flush=True)
             tap(n); time.sleep(2.5)
             def _strategies():
+                def _dpad():
+                    adb("shell", "input", "keyevent", "KEYCODE_DPAD_DOWN"); time.sleep(0.6)
+                    adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+                yield "dpad", _dpad
+                yield "shortpress", lambda: adb("shell", "input", "swipe", str(n["cx"]), str(n["cy"]), str(n["cx"]), str(n["cy"]), "60")
+                yield "touchscreen", lambda: adb("shell", "input", "touchscreen", "tap", str(n["cx"]), str(n["cy"]))
+                yield "mouse", lambda: adb("shell", "input", "mouse", "tap", str(n["cx"]), str(n["cy"]))
                 yield "enter", lambda: adb("shell", "input", "keyevent", "KEYCODE_ENTER")
                 yield "retap", lambda: tap(n)
                 yield "doubletap", lambda: (tap(n), time.sleep(0.15), tap(n))
@@ -155,11 +162,11 @@ for s in json.load(open(sys.argv[1])):
                     if c4: tap(c4[0])
                 yield "listview", _lv
             _strat = _strategies()
-            for attempt in range(8):
+            for attempt in range(14):
                 if app_focused(): print("picker closed, app focused", flush=True); break
                 if attempt >= 1:
                     try:
-                        nm, fn = next(_strat); print("strategy", nm, flush=True); fn(); time.sleep(2.5)
+                        nm, fn = next(_strat); print("strategy", nm, flush=True); fn(); time.sleep(2.5); shot("strategy-" + nm)
                         if app_focused(): print("picker closed via", nm, flush=True); break
                     except StopIteration: pass
                 done = False
