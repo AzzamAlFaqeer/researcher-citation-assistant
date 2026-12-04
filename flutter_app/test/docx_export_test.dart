@@ -125,6 +125,9 @@ void main() {
   ) async {
     final picker = FakeFilePicker();
     FilePicker.platform = picker;
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(
         api: FakeApi(
@@ -155,6 +158,9 @@ void main() {
   testWidgets('Download Word button saves a docx and confirms', (tester) async {
     final picker = FakeFilePicker();
     FilePicker.platform = picker;
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(api: FakeApi(askResult: cannedResult())),
     );

@@ -125,6 +125,9 @@ SummaryResult cannedSummary() => SummaryResult(
 
 void main() {
   testWidgets('shows title, upload and ask controls', (tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CitationAssistantApp(api: FakeApi()));
     await tester.pumpAndSettle();
     expect(find.text('مساعد توثيق الباحث'), findsOneWidget);
@@ -136,6 +139,9 @@ void main() {
   testWidgets('asking shows quotes, explanation and references', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(api: FakeApi(askResult: cannedResult())),
     );
@@ -159,6 +165,9 @@ void main() {
         suggestionsAr: const ['أعد صياغة السؤال بكلمات مختلفة.'],
       ),
     );
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CitationAssistantApp(api: api));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'zzqq');
@@ -215,6 +224,9 @@ void main() {
   testWidgets('language toggle switches to English and mirrors the layout', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CitationAssistantApp(api: FakeApi()));
     await tester.pumpAndSettle();
     expect(
@@ -234,6 +246,9 @@ void main() {
   testWidgets('dark mode toggle applies the dark identity tokens', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CitationAssistantApp(api: FakeApi()));
     await tester.pumpAndSettle();
     expect(
@@ -251,6 +266,9 @@ void main() {
   testWidgets('opening a quote pushes the quote page with copy actions', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(api: FakeApi(askResult: cannedResult())),
     );
@@ -272,6 +290,9 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CitationAssistantApp(api: FakeApi()));
     await tester.pumpAndSettle();
     expect(find.text('المكتبة'), findsOneWidget);
@@ -285,6 +306,9 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const _NoMotion();
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(api: FakeApi(askResult: cannedResult())),
     );
@@ -309,6 +333,9 @@ void main() {
   testWidgets('summary mode summarizes and shows sections with citations', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(
         api: FakeApi(
@@ -345,6 +372,9 @@ void main() {
   });
 
   testWidgets('summary errors render as a polite apology', (tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CitationAssistantApp(
         api: FakeApi(
@@ -369,6 +399,9 @@ void main() {
   });
 
   testWidgets('every identity icon paints without errors', (tester) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: Wrap(
