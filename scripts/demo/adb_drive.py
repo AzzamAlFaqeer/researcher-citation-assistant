@@ -83,7 +83,26 @@ def dumpnodes(name):
     adb("pull", "/sdcard/ui.xml", os.path.join(OUT, "shots", name + ".xml"))
 
 W, H = size()
-for s in json.load(open(sys.argv[1])):
+
+def recover(why=""):
+    """Dismiss ANR dialogs and bring the app back if it lost focus."""
+    for _ in range(3):
+        if app_focused(): return True
+        ns = nodes()
+        w = [x for x in ns if x["text"] == "Wait" or x["desc"] == "Wait"]
+        if w: tap(w[0]); print("dismissed ANR (Wait)", flush=True); time.sleep(3); continue
+        print("RECOVER app not focused", why, flush=True)
+        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(5)
+    return app_focused()
+
+_steps = json.load(open(sys.argv[1]))
+_i = 0
+_search_retry = 0
+while _i < len(_steps):
+    s = _steps[_i]; _i += 1
+    if PKG and not ("wait" in s or "mark" in s or "pick" in s) and not app_focused():
+        recover(str(list(s.values())[0])[:30])
     if "wait" in s:
         time.sleep(s["wait"])
     elif "mark" in s:
@@ -190,6 +209,11 @@ for s in json.load(open(sys.argv[1])):
         if n: tap(n); print("tapped", s["tap"], flush=True)
         else: print("MISSING tap", s["tap"], [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:25], flush=True)
         time.sleep(s.get("settle", 1.8))
+        if s.get("tap") == "Search" and PKG and not app_focused() and _search_retry < 3:
+            _search_retry += 1
+            print("Search lost focus; recovering and retrying", flush=True)
+            if recover("after-search"):
+                _i = max(0, _i - 3)   # re-run clear/type/wait + Search
     elif "type" in s:
         label, text = s["type"][:2]
         idx = s["type"][2] if len(s["type"]) > 2 else 0
