@@ -195,9 +195,13 @@ while _i < len(_steps):
             dumpnodes("picker-" + name)
             empty = any("no items" in (x["text"] + x["desc"]).lower() for x in nodes())
             if not n and empty:
-                print("picker lists No items; not selecting (file not indexed)", flush=True)
+                print("picker lists No items (attempt %d)" % attempt, flush=True)
+                print(adb("shell", "ls", "-l", "/sdcard/Download", "/sdcard/Pictures", out=True) or "", flush=True)
                 shot("picker-empty-%d" % attempt)
-                continue
+                if attempt < 2:
+                    time.sleep(5)
+                    continue          # back out, reopen the picker, give the index time
+                print("still empty on the last attempt: trying blind dpad anyway", flush=True)
             print("picking node" if n else "MISSING pick node (blind dpad)", name, flush=True)
             if n: tap(n); time.sleep(2.5)
             if app_focused() or try_select(n):
