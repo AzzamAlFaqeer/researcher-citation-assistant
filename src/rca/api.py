@@ -28,7 +28,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .errors import FileTooLargeError, RCAError
+from .errors import FileTooLargeError, NoRelevantPassagesError, RCAError
 from .index import VectorIndex
 from .pipeline import Assistant
 
@@ -315,6 +315,20 @@ def create_app(library=None):
         try:
             answer = lib.ask(req.question, top_k=req.top_k,
                              whole_book=req.whole_book)
+        except NoRelevantPassagesError as err:
+            # An out-of-document question is a normal outcome, not a client
+            # error: answer 200 with an explicit refusal the app shows as the
+            # polite apology card. Invalid input (empty question) stays 422.
+            return {
+                "question": req.question,
+                "refused": True,
+                "error": _error_payload(err),
+                "quotes": [],
+                "explanation": None,
+                "explanation_label": {"ar": "", "en": ""},
+                "references": [],
+                "notices": [],
+            }
         except RCAError as err:
             raise HTTPException(status_code=422, detail=_error_payload(err))
         return {
