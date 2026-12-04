@@ -15,7 +15,7 @@
   "mark": "upload"
  },
  {
-  "tap": "Upload PDF|رفع PDF",
+  "tap": "رفع PDF|Upload PDF",
   "settle": 4
  },
  {
@@ -40,18 +40,11 @@
   ]
  },
  {
-  "type": [
-   "Your topic or question|موضوع بحثك أو سؤالك",
-   "older adults sleep memory decline",
-   0
-  ]
- },
- {
   "wait": 1.5
  },
  {
-  "tap": "Search|ابحث",
-  "settle": 5
+  "tap": "كبار السن|Older adults",
+  "settle": 6
  },
  {
   "mark": "q1-results"
@@ -69,7 +62,7 @@
   "wait": 2.5
  },
  {
-  "tap": "Open quote|فتح الاقتباس",
+  "tap": "فتح الاقتباس|Open quote",
   "settle": 4
  },
  {
@@ -97,27 +90,14 @@
   "wait": 1
  },
  {
-  "clear": [
-   "Your topic or question|موضوع بحثك أو سؤالك",
-   0
-  ]
- },
- {
   "lang": [
    "Search",
    "English"
   ]
  },
  {
-  "type": [
-   "Your topic or question|موضوع بحثك أو سؤالك",
-   "effect of sleep on motor memory",
-   0
-  ]
- },
- {
-  "tap": "Search|ابحث",
-  "settle": 5
+  "tap": "النوم والذاكرة الحركية|Sleep and motor memory",
+  "settle": 6
  },
  {
   "mark": "q2-results"
@@ -147,27 +127,14 @@
   "wait": 1
  },
  {
-  "clear": [
-   "Your topic or question|موضوع بحثك أو سؤالك",
-   0
-  ]
- },
- {
   "lang": [
    "Search",
    "English"
   ]
  },
  {
-  "type": [
-   "Your topic or question|موضوع بحثك أو سؤالك",
-   "blockchain smart contract gas fees",
-   0
-  ]
- },
- {
-  "tap": "Search|ابحث",
-  "settle": 5
+  "tap": "رسوم الغاز|Smart contract gas fees",
+  "settle": 6
  },
  {
   "mark": "q3-refusal"
