@@ -236,15 +236,34 @@ while _i < len(_steps):
     elif "type" in s:
         label, text = s["type"][:2]
         idx = s["type"][2] if len(s["type"]) > 2 else 0
-        n = find(label, tries=3)
-        if not n:
+        def field():
             ed = [x for x in nodes() if "EditText" in x["cls"]]
-            n = ed[idx] if len(ed) > idx else None
-        if n:
-            tap(n); time.sleep(0.6)
-            adb("shell", "input", "text", text.replace(" ", "%s"))
-            time.sleep(0.5); close_ime(); print("typed into", label, flush=True)
-        else: print("MISSING field", label, flush=True)
+            if ed: return ed[idx] if len(ed) > idx else ed[0], ed
+            return find(label, tries=3), ed
+        def field_text():
+            return [x["text"] for x in nodes() if "EditText" in x["cls"]]
+        adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+        done = False
+        for attempt in range(4):
+            n, ed = field()
+            if not n: print("MISSING field", label, flush=True); break
+            tap(n); time.sleep(1.5)
+            if not ime_shown():
+                tap(n); time.sleep(1.5)       # second tap opens the IME if the first only focused
+            print("ime_shown=%s" % ime_shown(), "attempt", attempt, flush=True)
+            if attempt >= 2:
+                for ch in text:               # per-character key events
+                    adb("shell", "input", "text", "%s" if ch == " " else ch); time.sleep(0.05)
+            else:
+                adb("shell", "input", "text", text.replace(" ", "%s"))
+            time.sleep(1.0)
+            ft = field_text()
+            key = norm(text.split()[0])
+            if any(key in norm(t) for t in ft):
+                done = True; print("field filled:", [t[:40] for t in ft], flush=True); break
+            print("field empty after typing", ft, "-> retry", flush=True)
+            shot("type-fail-%d" % attempt)
+        close_ime(); print("typed into" if done else "TYPING FAILED", label, flush=True)
         time.sleep(1.0)
     elif "clear" in s:
         label = s["clear"][0]; idx = s["clear"][1] if len(s["clear"]) > 1 else 0
