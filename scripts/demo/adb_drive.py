@@ -103,24 +103,34 @@ for s in json.load(open(sys.argv[1])):
                 res = [allx[i]] if allx and i >= 0 else []
             return res
         n = None
-        for _ in range(3):
-            c = cands()
-            if c: n = c[0]; break
-            time.sleep(1)
-        if not n:
-            for root in s.get("roots", ["Show roots", "Downloads", "Images", "Recent"]):
-                r = find(root, tries=2)
-                if r: tap(r); time.sleep(2)
+        def poll(sec):
+            t0 = time.time()
+            while time.time() - t0 < sec:
                 c = cands()
-                if c: n = c[0]; break
-        for _retry in range(3):
+                if c: return c[0]
+                time.sleep(1.5)
+            return None
+        n = poll(10)
+        for rnd in range(3):
             if n: break
-            time.sleep(5)
-            for root in ["Show roots", "Downloads", "Images", "Recent"]:
-                r = find(root, tries=1)
-                if r: tap(r); time.sleep(1.5)
-                c = cands()
-                if c: n = c[0]; break
+            for root in ["Downloads", "Images", "Documents", "Recent"]:
+                # open the drawer (if not already open), pick the root, then wait for the slow listing
+                if not find(root, tries=1):
+                    r = find("Show roots", tries=1)
+                    if r: tap(r); time.sleep(2)
+                r = find(root, tries=2)
+                if r: tap(r); print("root", root, flush=True)
+                n = poll(14)
+                if n: break
+            if n: break
+            # last resort this round: search by file name
+            sr = find("Search", tries=1)
+            if sr:
+                tap(sr); time.sleep(1.5)
+                adb("shell", "input", "text", name.replace(" ", "%s")[:40]); time.sleep(1)
+                adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+                n = poll(10)
+                if n: print("found via search", flush=True)
         dumpnodes("picker-" + name)
         if not n:
             print("MISSING pick", name, [(x["text"] or x["desc"])[:30] for x in nodes() if x["text"] or x["desc"]][:30], flush=True)
