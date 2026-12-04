@@ -8,10 +8,6 @@ mkdir -p "$out"
 export APP_PKG="$pkg" DEMO_OUT="$out"
 adb install -r "$apk"
 adb shell settings put system show_touches 1 || true
-adb shell settings put global window_animation_scale 0.5 || true
-adb shell settings put global transition_animation_scale 0.5 || true
-adb shell settings put global animator_duration_scale 1 || true
-adb shell "settings put secure long_press_timeout 400" || true
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
