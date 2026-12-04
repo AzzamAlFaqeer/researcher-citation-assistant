@@ -8,11 +8,15 @@ mkdir -p "$out"
 export APP_PKG="$pkg" DEMO_OUT="$out"
 adb install -r "$apk"
 adb shell settings put system show_touches 1 || true
+adb shell settings put global window_animation_scale 0.5 || true
+adb shell settings put global transition_animation_scale 0.5 || true
+adb shell settings put global animator_duration_scale 1 || true
+adb shell "settings put secure long_press_timeout 400" || true
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 sleep 8
 ( seg=0; while [ ! -f /tmp/rec.stop ]; do
-    adb shell screenrecord --bit-rate 6000000 --time-limit 120 /sdcard/seg$seg.mp4 || true
+    adb shell screenrecord --size 720x1280 --bit-rate 3000000 --time-limit 120 /sdcard/seg$seg.mp4 || true
     adb pull /sdcard/seg$seg.mp4 "$out/" || true
     seg=$((seg+1))
   done ) > "$out/rec.log" 2>&1 &
