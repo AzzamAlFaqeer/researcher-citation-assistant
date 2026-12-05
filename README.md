@@ -25,6 +25,14 @@ Graduate students and anyone writing cited research. Quotes are never paraphrase
 - أخطاء مهذبة معتذرة مع حلول مقترحة بالعربية والإنجليزية / polite bilingual errors with suggested fixes.
 - يعمل محلياً بالكامل بدون إنترنت / runs fully offline; semantic mode is opt-in.
 
+## العرض / Demo
+
+[فيديو توضيحي صامت / Silent demo video (mp4)](docs/researcher-demo.mp4) (3.3 MB). تسجيل شاشة للتطبيق ببيانات تجريبية اصطناعية، وليس على جهاز حقيقي. / Screen recording of the app with synthetic demo data, not recorded on a physical phone.
+
+لا يغطيه الفيديو: نسخة الجوال على جهاز حقيقي، وOCR العربية على مسح ضوئي حقيقي (غير مُختبر). OCR العربية أضعف جزء، واقتباسات OCR موسومة وتُنصح مراجعتها.
+
+_Not covered by the video: the mobile app on a real device, and Arabic OCR on real scans (not validated). Arabic OCR is the weakest part, so OCR quotes are flagged for review._
+
 ## لقطات / Screenshots
 
 لقطات من نسخة الويب التجريبية مع بيانات عينة (ملف عينة اصطناعي مولّد محلياً) / Web demo with sample data (a locally generated synthetic sample PDF):
