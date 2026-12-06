@@ -1,0 +1,71 @@
+import 'dart:async';
+
+import 'package:citation_assistant/api_client.dart';
+import 'package:citation_assistant/main.dart';
+import 'package:citation_assistant/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _SlowApi extends Fake implements Api {
+  @override
+  Future<String> health() async => 'ok';
+  @override
+  Future<List<DocumentInfo>> listDocuments() async {
+    await Future<void>.delayed(const Duration(seconds: 6));
+    return [DocumentInfo(file: 'a.pdf', pages: 1, chunks: 1, ocrPages: 0)];
+  }
+}
+
+void main() {
+  testWidgets('a slow server shows the polite waking-up note', (t) async {
+    t.view.physicalSize = const Size(1200, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(CitationAssistantApp(api: _SlowApi()));
+    await t.pump(const Duration(seconds: 5));
+    await t.pump();
+    expect(find.byKey(const Key('waking-note')), findsWidgets);
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('waking-note')), findsNothing);
+  });
+
+  test('a request is retried once, then fails with the polite error', () async {
+    var calls = 0;
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      retryDelay: Duration.zero,
+      client: MockClient((_) async {
+        calls++;
+        throw http.ClientException('down');
+      }),
+    );
+    await expectLater(api.health(), throwsA(isA<ApiError>()));
+    expect(calls, 2);
+  });
+
+  test('a request that wakes up on the retry succeeds', () async {
+    var calls = 0;
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      retryDelay: Duration.zero,
+      client: MockClient((_) async {
+        if (++calls == 1) throw http.ClientException('cold');
+        return http.Response('{"engine":"keyword-v3"}', 200);
+      }),
+    );
+    expect(await api.health(), 'keyword-v3');
+  });
+
+  test('a hung request times out into the polite error', () async {
+    final api = ApiClient(
+      baseUrl: 'http://x',
+      requestTimeout: const Duration(milliseconds: 50),
+      retryDelay: Duration.zero,
+      client: MockClient((_) => Completer<http.Response>().future),
+    );
+    await expectLater(api.health(), throwsA(isA<ApiError>()));
+  });
+}
