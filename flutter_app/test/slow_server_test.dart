@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:citation_assistant/api_client.dart';
+import 'package:citation_assistant/identity/identity.dart';
 import 'package:citation_assistant/main.dart';
 import 'package:citation_assistant/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +19,13 @@ class _SlowApi extends Fake implements Api {
   }
 }
 
+final trashButton = find.byWidgetPredicate(
+  (w) => w is IconAction && w.icon == IdIcon.trash,
+  skipOffstage: false,
+);
+
 void main() {
+  publicDemoTests();
   testWidgets('a slow server shows the polite waking-up note', (t) async {
     t.view.physicalSize = const Size(1200, 2400);
     t.view.devicePixelRatio = 2;
@@ -67,5 +74,48 @@ void main() {
       client: MockClient((_) => Completer<http.Response>().future),
     );
     await expectLater(api.health(), throwsA(isA<ApiError>()));
+  });
+}
+
+class _OneDocApi extends Fake implements Api {
+  @override
+  Future<String> health() async => 'ok';
+  @override
+  Future<List<DocumentInfo>> listDocuments() async => [
+    DocumentInfo(file: 'sample.pdf', pages: 1, chunks: 1, ocrPages: 0),
+  ];
+}
+
+void publicDemoTests() {
+  testWidgets('public demo hides upload and delete and says sample-only', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1200, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(() {
+      t.view.reset();
+      publicDemo = false;
+    });
+    publicDemo = true;
+    await t.pumpWidget(CitationAssistantApp(api: _OneDocApi()));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sample-only-note')), findsOneWidget);
+    expect(find.text('رفع PDF'), findsNothing);
+    expect(find.text('Upload PDF'), findsNothing);
+    expect(
+      find.textContaining('sample.pdf', skipOffstage: false),
+      findsWidgets,
+    );
+    expect(trashButton, findsNothing);
+  });
+
+  testWidgets('private build keeps upload and delete', (t) async {
+    t.view.physicalSize = const Size(1200, 2400);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(CitationAssistantApp(api: _OneDocApi()));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sample-only-note')), findsNothing);
+    expect(trashButton, findsOneWidget);
   });
 }
