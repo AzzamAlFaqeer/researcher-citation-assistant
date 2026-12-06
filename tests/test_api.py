@@ -256,3 +256,15 @@ def test_questions_are_answered_while_a_job_is_processing(tmp_path):
     assert res.status_code == 200
     release.set()
     assert _wait_job(c, job_id)["status"] == "done"
+
+
+def test_read_only_blocks_upload_and_delete(tmp_path):
+    lib = Library(data_dir=tmp_path / "data", prefer_ml=False)
+    client = TestClient(create_app(library=lib, read_only=True))
+    assert client.get("/health").json()["read_only"] is True
+    r = client.post("/documents", files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")})
+    assert r.status_code == 403 and "en" in r.json()["detail"]
+    r = client.post("/documents/jobs", files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")})
+    assert r.status_code == 403
+    assert client.delete("/documents/sample.pdf").status_code == 403
+    assert client.get("/documents").status_code == 200
