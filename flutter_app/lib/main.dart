@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -90,6 +91,21 @@ class _HomePageState extends State<HomePage> {
   int _summarySerial = 0;
   ApiError? _error;
   bool _busy = false;
+  bool _waking = false;
+
+  /// Shows the polite "server is waking up" note when a request is slow.
+  Future<T> _watchSlow<T>(Future<T> Function() run) async {
+    final timer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _waking = true);
+    });
+    try {
+      return await run();
+    } finally {
+      timer.cancel();
+      if (mounted && _waking) setState(() => _waking = false);
+    }
+  }
+
   final GlobalKey _resultsAnchor = GlobalKey();
   final GlobalKey _firstOpenKey = GlobalKey();
   bool _uploading = false;
@@ -110,6 +126,7 @@ class _HomePageState extends State<HomePage> {
     if (left <= 0) return null;
     return '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}';
   }
+
   String _engine = '';
 
   Strings get s => widget.settings.strings;
@@ -128,7 +145,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _refresh() async {
     try {
-      final docs = await widget.api.listDocuments();
+      final docs = await _watchSlow(() => widget.api.listDocuments());
       final engine = await widget.api.health();
       if (!mounted) return;
       setState(() {
@@ -202,7 +219,7 @@ class _HomePageState extends State<HomePage> {
       _summary = null;
     });
     try {
-      final summary = await widget.api.summarize();
+      final summary = await _watchSlow(() => widget.api.summarize());
       if (mounted) {
         setState(() {
           _summary = summary;
@@ -230,8 +247,9 @@ class _HomePageState extends State<HomePage> {
       _result = null;
     });
     try {
-      final result =
-          await widget.api.ask(_question.text, wholeBook: wholeBook);
+      final result = await _watchSlow(
+        () => widget.api.ask(_question.text, wholeBook: wholeBook),
+      );
       if (mounted) {
         setState(() {
           _result = result;
@@ -487,8 +505,8 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   _total > 0
                       ? (_eta != null
-                          ? s.processingEta(_page, _total, _eta!)
-                          : s.processing(_page, _total))
+                            ? s.processingEta(_page, _total, _eta!)
+                            : s.processing(_page, _total))
                       : s.preparing,
                   style: theme.textTheme.bodySmall,
                 ),
@@ -599,6 +617,16 @@ class _HomePageState extends State<HomePage> {
         child: _modeToggle(context),
       ),
       const SizedBox(height: 16),
+      if (_waking) ...[
+        Panel(
+          child: Text(
+            s.waking,
+            key: const Key('waking-note'),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       if (!wide) ...[
         if (MediaQuery.sizeOf(context).width < IdMetrics.narrowHeaderWidth) ...[
           _brand(context),
@@ -615,10 +643,7 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         const SizedBox(height: 16),
-        if (_mode == 0) ...[
-          _searchBox(context),
-          const SizedBox(height: 16),
-        ],
+        if (_mode == 0) ...[_searchBox(context), const SizedBox(height: 16)],
         Panel(child: _library(context)),
         const SizedBox(height: 16),
       ],
@@ -648,7 +673,8 @@ class _HomePageState extends State<HomePage> {
           Reveal(
             child: _ErrorCard(error: _error!, strings: s),
           ),
-        if (_busy) _Skeleton(label: s.summarizing),
+        if (_busy || _waking)
+          _Skeleton(label: _waking ? s.waking : s.summarizing),
         if (_summary != null) ..._summaryResults(context, _summary!),
       ] else ...[
         if (_result != null || _error != null)
@@ -659,7 +685,8 @@ class _HomePageState extends State<HomePage> {
           Reveal(
             child: _ErrorCard(error: _error!, strings: s),
           ),
-        if (_busy) _Skeleton(label: s.searching),
+        if (_busy || _waking)
+          _Skeleton(label: _waking ? s.waking : s.searching),
         if (_result != null) ..._results(context, _result!),
       ],
     ];
@@ -1072,8 +1099,7 @@ class _SummarySectionCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           for (var n = 0; n < section.passages.length; n++) ...[
-            if (n > 0)
-              Divider(color: t.line, height: 24),
+            if (n > 0) Divider(color: t.line, height: 24),
             Builder(
               builder: (context) {
                 final p = section.passages[n];
@@ -1082,8 +1108,9 @@ class _SummarySectionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Directionality(
-                      textDirection:
-                          rtl ? TextDirection.rtl : TextDirection.ltr,
+                      textDirection: rtl
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                       child: SelectableText(
                         '\u00AB${p.text}\u00BB',
                         style: theme.textTheme.bodyLarge,
@@ -1226,7 +1253,11 @@ class _QuoteCard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  s.citation(quote.title ?? quote.file, quote.page, quote.paragraph),
+                  s.citation(
+                    quote.title ?? quote.file,
+                    quote.page,
+                    quote.paragraph,
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: t.ink,

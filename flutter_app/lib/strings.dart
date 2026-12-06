@@ -19,7 +19,8 @@ class Strings {
     'مثال: أثر النوم على ترسيخ الذاكرة',
     'Example: how sleep affects memory',
   );
-  String get examplesLabel => _p('أمثلة جاهزة، اضغط على سؤال', 'Try an example, tap one');
+  String get examplesLabel =>
+      _p('أمثلة جاهزة، اضغط على سؤال', 'Try an example, tap one');
 
   /// Example chips for the sample paper (Weighall and Kellar, 2023, sleep and
   /// memory). The label follows the UI language; the text put in the search
@@ -27,7 +28,10 @@ class Strings {
   /// The third one has no match in the paper and shows the polite refusal.
   List<(String label, String query)> get exampleQuestions => [
     (
-      _p('كبار السن: النوم وتراجع الذاكرة', 'Older adults: sleep and memory decline'),
+      _p(
+        'كبار السن: النوم وتراجع الذاكرة',
+        'Older adults: sleep and memory decline',
+      ),
       'older adults sleep memory decline',
     ),
     (
@@ -35,7 +39,10 @@ class Strings {
       'effect of sleep on motor memory',
     ),
     (
-      _p('رسوم الغاز في العقود الذكية (خارج موضوع البحث)', 'Smart contract gas fees (not in this paper)'),
+      _p(
+        'رسوم الغاز في العقود الذكية (خارج موضوع البحث)',
+        'Smart contract gas fees (not in this paper)',
+      ),
       'blockchain smart contract gas fees',
     ),
   ];
@@ -59,8 +66,7 @@ class Strings {
   String get copied => _p('تم النسخ', 'Copied');
   String get copyAll => _p('نسخ المراجع', 'Copy references');
   String get downloadWord => _p('تنزيل Word', 'Download Word');
-  String get modeCitations =>
-      _p('التوثيق والاقتباسات', 'Citations');
+  String get modeCitations => _p('التوثيق والاقتباسات', 'Citations');
   String get modeSummary => _p('التلخيص', 'Summary');
   String get summarizeAction => _p('لخّص المستند', 'Summarize the document');
   String get summarizing =>
@@ -119,6 +125,10 @@ class Strings {
   String get readyBody => _p(
     'اكتب موضوعاً أو سؤالاً بكلماتك. لا حاجة لإعدادات.',
     'Write a topic or a question in your own words. No settings needed.',
+  );
+  String get waking => _p(
+    'الخادم المجاني كان نائماً وهو يستيقظ الآن. قد يستغرق ذلك نحو دقيقة، شكراً لصبرك.',
+    'The free server was asleep and is waking up. This can take about a minute, thank you for your patience.',
   );
   String get searching =>
       _p('جارٍ البحث في مستنداتك...', 'Searching your documents...');

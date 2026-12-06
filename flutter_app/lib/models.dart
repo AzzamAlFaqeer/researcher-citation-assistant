@@ -105,13 +105,12 @@ class SummaryPassage {
     required this.method,
   });
 
-  factory SummaryPassage.fromJson(Map<String, dynamic> json) =>
-      SummaryPassage(
-        text: json['text'] as String,
-        page: json['page'] as int,
-        paragraph: json['paragraph'] as String,
-        method: json['method'] as String? ?? 'text',
-      );
+  factory SummaryPassage.fromJson(Map<String, dynamic> json) => SummaryPassage(
+    text: json['text'] as String,
+    page: json['page'] as int,
+    paragraph: json['paragraph'] as String,
+    method: json['method'] as String? ?? 'text',
+  );
 
   bool get fromOcr => method == 'ocr';
 }
@@ -133,16 +132,15 @@ class SummarySection {
     required this.passages,
   });
 
-  factory SummarySection.fromJson(Map<String, dynamic> json) =>
-      SummarySection(
-        index: json['index'] as int,
-        title: json['title'] as String?,
-        pageStart: json['page_start'] as int,
-        pageEnd: json['page_end'] as int,
-        passages: (json['passages'] as List)
-            .map((p) => SummaryPassage.fromJson(p as Map<String, dynamic>))
-            .toList(),
-      );
+  factory SummarySection.fromJson(Map<String, dynamic> json) => SummarySection(
+    index: json['index'] as int,
+    title: json['title'] as String?,
+    pageStart: json['page_start'] as int,
+    pageEnd: json['page_end'] as int,
+    passages: (json['passages'] as List)
+        .map((p) => SummaryPassage.fromJson(p as Map<String, dynamic>))
+        .toList(),
+  );
 }
 
 /// A whole-document summary, structured by the book's own topics.
@@ -216,11 +214,13 @@ class ApiError implements Exception {
       'تأكد أن خادم البحث يعمل (uvicorn rca.api:app).',
       'تحقق من عنوان الخادم في إعدادات التطبيق.',
       'تحقق من اتصالك بالشبكة.',
+      'قد يكون الخادم المجاني نائماً. انتظر دقيقة ثم حاول مرة أخرى.',
     ],
     suggestionsEn: const [
       'Check that the search server is running (uvicorn rca.api:app).',
       'Check the server address.',
       'Check your network connection.',
+      'The free server may be asleep. Wait a minute and try again.',
     ],
   );
 }
