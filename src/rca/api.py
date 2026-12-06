@@ -246,7 +246,18 @@ class Library:
             return self.assistant.summarize(file)
 
 
-def create_app(library=None):
+READ_ONLY_ERROR = {
+    "ar": "نعتذر منك. هذه نسخة تجريبية عامة للعينة فقط، ولا تقبل رفع الملفات أو حذفها.",
+    "en": "We are sorry. This public demo only searches the built-in sample and does not accept uploads or deletions.",
+    "suggestions_ar": ["لرفع ملفاتك استخدم التطبيق على جهازك الخاص."],
+    "suggestions_en": ["To use your own files, run the app privately on your own computer."],
+}
+
+
+def create_app(library=None, read_only=None):
+    if read_only is None:
+        read_only = os.environ.get("RCA_READ_ONLY", "").lower() in ("1", "true", "yes")
+
     app = FastAPI(title="Researcher Citation Assistant API", version="0.2.0")
     app.add_middleware(
         CORSMiddleware,
@@ -263,6 +274,7 @@ def create_app(library=None):
             "engine": lib.engine,
             "reranker": getattr(lib.reranker, "name", None) if lib.reranker else None,
             "documents": len(lib.documents()),
+            "read_only": read_only,
         }
 
     @app.get("/documents")
@@ -271,6 +283,8 @@ def create_app(library=None):
 
     @app.post("/documents")
     def upload(file: UploadFile = File(...)):
+        if read_only:
+            raise HTTPException(status_code=403, detail=READ_ONLY_ERROR)
         limit = int(lib.max_upload_mb * 1024 * 1024)
         data = file.file.read(limit + 1)  # never buffer more than the limit
         try:
@@ -283,6 +297,8 @@ def create_app(library=None):
 
     @app.post("/documents/jobs", status_code=202)
     def upload_job(file: UploadFile = File(...)):
+        if read_only:
+            raise HTTPException(status_code=403, detail=READ_ONLY_ERROR)
         limit = int(lib.max_upload_mb * 1024 * 1024)
         data = file.file.read(limit + 1)
         try:
@@ -306,6 +322,8 @@ def create_app(library=None):
 
     @app.delete("/documents/{filename}")
     def delete(filename: str):
+        if read_only:
+            raise HTTPException(status_code=403, detail=READ_ONLY_ERROR)
         if not lib.delete_pdf(filename):
             raise HTTPException(status_code=404, detail={"ar": "الملف غير موجود.", "en": "File not found."})
         return {"deleted": filename}
