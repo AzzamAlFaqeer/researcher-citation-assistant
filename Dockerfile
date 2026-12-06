@@ -6,6 +6,7 @@ USER user
 ENV PATH=/home/user/.local/bin:$PATH \
     PYTHONPATH=/home/user/app/src:/home/user/app \
     RCA_PREFER_ML=0 \
+    RCA_READ_ONLY=1 \
     RCA_DATA_DIR=/home/user/data
 WORKDIR /home/user/app
 COPY --chown=user deploy-requirements.txt requirements.txt

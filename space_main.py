@@ -9,7 +9,9 @@ from rca.api import Library, create_app
 from rca.sample import create_sample_pdf
 
 lib = Library()
-app = create_app(lib)
+# Public demo: sample only. Uploads and deletes are refused by the backend
+# itself (HTTP 403), not just hidden in the UI.
+app = create_app(lib, read_only=True)
 
 
 def _seed():
