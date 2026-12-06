@@ -126,6 +126,10 @@ class Strings {
     'اكتب موضوعاً أو سؤالاً بكلماتك. لا حاجة لإعدادات.',
     'Write a topic or a question in your own words. No settings needed.',
   );
+  String get sampleOnly => _p(
+    'نسخة تجريبية عامة للعينة فقط: يمكنك تجربة البحث في المستند التجريبي المدمج. لا يُقبل رفع الملفات هنا. لاستخدام ملفاتك شغّل التطبيق على جهازك الخاص.',
+    'Public sample-only demo: try searching the built-in sample document. Uploads are not accepted here. To use your own files, run the app privately on your own computer.',
+  );
   String get waking => _p(
     'الخادم المجاني كان نائماً وهو يستيقظ الآن. قد يستغرق ذلك نحو دقيقة، شكراً لصبرك.',
     'The free server was asleep and is waking up. This can take about a minute, thank you for your patience.',

@@ -80,6 +80,11 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
+/// Public sample-only demo: no upload and no delete in the UI. The hosted
+/// backend refuses both too (HTTP 403); this only keeps the screen honest.
+/// Build with --dart-define=PUBLIC_DEMO=true. Tests may flip it.
+bool publicDemo = const bool.fromEnvironment('PUBLIC_DEMO');
+
 class _HomePageState extends State<HomePage> {
   final TextEditingController _question = TextEditingController();
   List<DocumentInfo> _documents = [];
@@ -446,15 +451,24 @@ class _HomePageState extends State<HomePage> {
                 ),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: busy ? null : _upload,
-          icon: IdIconView(
-            IdIcon.upload,
-            size: 20,
-            color: busy ? t.inkMuted : t.onPrimary,
+        if (publicDemo)
+          Panel(
+            child: Text(
+              s.sampleOnly,
+              key: const Key('sample-only-note'),
+              style: theme.textTheme.bodyMedium,
+            ),
+          )
+        else
+          FilledButton.icon(
+            onPressed: busy ? null : _upload,
+            icon: IdIconView(
+              IdIcon.upload,
+              size: 20,
+              color: busy ? t.inkMuted : t.onPrimary,
+            ),
+            label: Text(s.upload),
           ),
-          label: Text(s.upload),
-        ),
         if (_documents.isEmpty && !_uploading)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -471,7 +485,8 @@ class _HomePageState extends State<HomePage> {
             child: _DocTile(
               doc: doc,
               strings: s,
-              onDelete: busy ? null : () => _delete(doc),
+              onDelete: publicDemo || busy ? null : () => _delete(doc),
+              hideDelete: publicDemo,
             ),
           ),
         if (_engine.isNotEmpty)
@@ -1152,10 +1167,12 @@ class _DocTile extends StatelessWidget {
   final DocumentInfo doc;
   final Strings strings;
   final VoidCallback? onDelete;
+  final bool hideDelete;
   const _DocTile({
     required this.doc,
     required this.strings,
     required this.onDelete,
+    this.hideDelete = false,
   });
 
   @override
@@ -1193,12 +1210,13 @@ class _DocTile extends StatelessWidget {
               ],
             ),
           ),
-          IconAction(
-            icon: IdIcon.trash,
-            label: strings.remove,
-            onPressed: onDelete,
-            size: 18,
-          ),
+          if (!hideDelete)
+            IconAction(
+              icon: IdIcon.trash,
+              label: strings.remove,
+              onPressed: onDelete,
+              size: 18,
+            ),
         ],
       ),
     );
